@@ -2353,6 +2353,10 @@ only with explicit authorization, then retry with current approval evidence.
 If the application source or plan changed, re-present any required Plan Approval.
 The requirement concerns application source, not a blanket commit of unrelated
 framework records or other files.
+Git on Windows doesn't allow some file names (CON, AUX, NUL, COM1 and a few
+others, with any extension), so it can't check out a file named that way. If
+your code has one, AI-DLC can't build your Units at the same time on Windows: it
+tells you which file and offers to build them one after another.
 
 The same preflight names nested repositories whose source files would become
 empty folders in a Unit worktree because their gitlinks have no `.gitmodules`
@@ -3235,8 +3239,12 @@ plugin(s)` when it is done. It is safe to run repeatedly. It composes base
 plugins first, then the plugins built on them (a plugin builds on core and at
 most one base, named in its manifest's `dependencies`). A plugin it cannot
 compose on its base (not installed, outside the plugin's version range, built
-on another plugin, or two bases named) is held: sync says why once, in one line
-after the complete line, composes every other plugin and exits 0, and `--json`
+on another plugin, or two bases named), or that needs AI-DLC in a version
+range this project is outside (a `core@<range>` dependency, such as
+`core@>=2.11.4`, checked against the AI-DLC version the project runs), is
+held: sync says why once, in one line
+after the complete line (a sync a session start runs keeps that line for the
+next step the agent speaks from in that chat), composes every other plugin and exits 0, and `--json`
 lists it in `data.held`. `aidlc engine plugin list` and doctor keep the line
 until a sync composes it; a held plugin composed before stays as it was. A plugin installed twice (its old `aidlc-<name>` copy beside the rebuilt one) composes from the rebuilt one, and sync prints one line naming the old copy's remove command each time it runs, listed in `--json` as `data.superseded`. On a
 host whose session-start hook names only its own plugin, the hook composes that
