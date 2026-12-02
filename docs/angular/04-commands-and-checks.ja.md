@@ -23,10 +23,14 @@ aidlc angular-mcp            # プロジェクトの MCP 設定に追加（同�
 aidlc angular-mcp --dry-run  # 変更内容だけ表示し、ファイルは変更しない
 aidlc angular-mcp --remove   # このコマンドが追加したエントリを削除する
 aidlc angular-mcp --print    # 設定 JSON を標準出力へ表示（自動編集対象外のハーネス用）
+aidlc angular-mcp --bridge [--node <node の実行ファイル>] [--cli <x.y.z>]
+                             # CLI が 20.2 未満のプロジェクト向け。版を固定した新しい CLI をブリッジとして登録する
 ```
 
 - 対象ハーネス: `.claude` → `.mcp.json` / `.kiro` → `.kiro/settings/mcp.json` / `.cursor` → `.cursor/mcp.json` / `.codex` → `.codex/config.toml`
-- 前提: プロジェクトに `angular.json` と `@angular/cli >= 20.2` が入っていること
+- 前提: プロジェクトに `angular.json` と `@angular/cli >= 20.2` が入っていること（20.2 未満は `--bridge`）
+- このコマンドが書いた設定（ローカル・ブリッジ）は自分のものとして扱い、方式の切り替え（例: Angular を上げた後に `--bridge` なしで再実行）と `--remove` ができる
+- 方式の選び方・Node.js の指定・使い方: [05. Angular CLI MCP サーバーをローカルで使う](05-angular-mcp.ja.md)
 
 ### `aidlc angular-bindings-check`
 
@@ -145,7 +149,7 @@ aidlc atlas-graph check [--repo <repo>] [--codekb <folder>] [--json]
 | 症状・メッセージ | 原因 | 対処法 |
 | --- | --- | --- |
 | `aidlc --help` に `angular-*` や `atlas-graph` が出ない | プラグインがまだ合成（compose）されていない、またはプロジェクトで無効化されている | Claude / Codex は新規セッションを開く。Kiro 等は `aidlc engine plugin sync` を実行。無効なら `aidlc engine plugin select aidlc,angular,codebase-atlas && aidlc engine plugin sync` |
-| `aidlc doctor` で `Angular CLI MCP server configured` が advisory になる | MCP 設定がまだ書かれていない（または `@angular/cli < 20.2`） | MCP を使う場合は `aidlc angular-mcp` を実行。使わない場合はそのまま無視して問題ない |
+| `aidlc doctor` で `Angular CLI MCP server configured` が advisory になる | MCP 設定がまだ書かれていない（または `@angular/cli < 20.2`） | MCP を使う場合は `aidlc angular-mcp`（CLI が 20.2 未満なら `--bridge`）を実行。使わない場合はそのまま無視して問題ない。詳しくは [05](05-angular-mcp.ja.md#troubleshooting) |
 | `aidlc angular-mcp` が「既存設定と異なる」と表示して書き込まない | 同名 `angular-cli` の別設定が既にある（上書き防止仕様） | 既存の MCP 設定ファイルを確認し、不要なら手動削除してから再実行する |
 | `aidlc angular-cases` で `.xls` ファイルがエラーになる | 旧バイナリ Excel 形式（`.xls`）は非対応 | Excel / LibreOffice 等で `.xlsx` 形式で保存し直してから実行する |
 | `aidlc angular-cases` で `No case found` になる | 表では見出し行に「ID 列 ＋（手順・期待結果・条件のいずれかの列）＋ 既知の列もう 1 つ」が無い。文書では項目がテスト ID（`ST-001` のように英字で始まり、`-` か `_` と数字を含む）で始まっていない | 列見出し・ラベルを [02. 入力物](02-inputs.ja.md#human-acceptance-spec) の既定名に合わせるか、`--alias "<見出し>=<field>"` を指定する |

@@ -24,7 +24,7 @@
       },
       "angular-mcp": {
         "script": "tools/angular-mcp.ts",
-        "description": "Add the Angular CLI MCP server (local, read-only, offline) to this project's MCP settings"
+        "description": "Add the local, read-only Angular CLI MCP server to MCP settings (--bridge for CLI < 20.2)"
       },
       "angular-cases": {
         "script": "tools/angular-cases.ts",

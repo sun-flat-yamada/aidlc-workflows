@@ -24,7 +24,7 @@ flowchart LR
 | 区分 | 用意するもの | 必須 / 任意 | 配置場所 | 詳細 |
 | --- | --- | --- | --- | --- |
 | 環境ツール | 対応ハーネス（Claude Code / Codex / Kiro / Cursor / opencode / Copilot）・Git・Bun | 必須 | ローカルマシン | [導入手順](docs/angular/01-setup.ja.md#prerequisites) |
-| 環境ツール | Angular プロジェクト側の Node.js・`@angular/cli`（MCP を使う場合は `20.2` 以上） | 必須（MCP は任意） | 対象 Angular リポジトリ | [導入手順](docs/angular/01-setup.ja.md#angular-cli-mcp-setup) |
+| 環境ツール | Angular プロジェクト側の Node.js・`@angular/cli`（MCP はローカル方式なら `20.2` 以上、それ未満はブリッジ方式で MCP 用の新しい Node.js を別途） | 必須（MCP は任意） | 対象 Angular リポジトリ | [導入手順](docs/angular/01-setup.ja.md#angular-cli-mcp-setup) |
 | 環境ツール | Python 3.11+ / `uv` + 検証済みコミットの `graphify` | 任意（網羅検算用） | ローカルマシン | [導入手順](docs/angular/01-setup.ja.md#install-graphify) |
 | 入力物 | 要件ドキュメント（機能要件 `FR*`・受け入れ基準 `AC*`） | 必須 | 対象リポジトリ（例: `docs/specs/`）またはチャットで提示 | [入力物と配置場所](docs/angular/02-inputs.ja.md#requirements-documents) |
 | 入力物 | OpenAPI 仕様（`operationId` 付き `.yaml` / `.json`） | API ありなら推奨 | 対象リポジトリ（例: `docs/api/openapi.yaml`） | [入力物と配置場所](docs/angular/02-inputs.ja.md#openapi-spec) |
@@ -92,6 +92,7 @@ flowchart LR
 | [02. 人間が用意する入力物と配置場所](docs/angular/02-inputs.ja.md) | 対象リポジトリのディレクトリ構成、要件・OpenAPI・モックアップ・受け入れ試験仕様（Excel/CSV、またはテストファーストの観点・条件・項目を Markdown/JSON/YAML で）の書式と配置ルール、入力間の優先順位 |
 | [03. 開発フローと各ゲートでの確認事項](docs/angular/03-workflow.ja.md) | Inception〜Construction の各ステージで AI が行うこと、プラグインが効かせる検査、人間が承認ゲートで確認すべき具体項目 |
 | [04. コマンド・センサー・トラブルシューティング](docs/angular/04-commands-and-checks.ja.md) | 全コマンド（OpenAPI の検査 `angular-openapi-check`・装置モデルの検査 `angular-device-check` を含む）のオプションと実行例、全 5 センサーの発火条件と検査内容、よくあるエラーの対処法 |
+| [05. Angular CLI MCP サーバーをローカルで使う](docs/angular/05-angular-mcp.ja.md) | MCP の仕組み、ローカル方式（CLI 20.2 以上）とブリッジ方式（Angular 12 など古い CLI）の選び方・設定、MCP 用 Node.js の指定、動作確認、開発での使い方、トラブルシューティング |
 | [装置制御 GUI の手順書（Angular 12）](docs/angular/device-gui/README.ja.md) | デザイン HTML のダッシュボードと REST API の操作を、Angular 12 の既存コードベースに実装する装置制御 GUI の通しの手順。人が用意するインプット（装置モデル・安全制約を含む。OpenAPI が無ければ元データからたたき台を作る）、工程 P0〜P9、skills・依頼文・雛形のキット、実例 |
 
 ## 関連ドキュメント

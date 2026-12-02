@@ -46,7 +46,7 @@ SDK のうち**それと役割が重なる実行基盤は取らず、Angular 固
 | サンプルアプリ（800×480 のフロントパネル、ブザー音 `beep`、`PanelStatusService` などの組み込み機器固有の制約） | 特定製品の前提で、Angular 一般には当てはまらない。チームが必要なら自分の `memory/team.md` や `knowledge/` に書く |
 | リポジトリ衛生（secret scan スクリプト、Dependabot、Prettier/EditorConfig、Issue/PR テンプレート、Copilot 用 `copilot-instructions.md`、`.github/skills/` の配置） | AI-DLC には upstream の CI・セキュリティスキャン・テンプレートが既にある。skill の中身は上の各取り込み先に移した |
 
-## Angular CLI MCP サーバー
+## Angular CLI MCP サーバー<a id="angular-cli-mcp-server"></a>
 
 Angular CLI 20.2 以降に内蔵の MCP サーバー（`ng mcp`）を、効果のあるツールに絞って使う。
 
@@ -64,3 +64,9 @@ Angular CLI 20.2 以降に内蔵の MCP サーバー（`ng mcp`）を、効果�
 - **配り方**: AI-DLC のプラグインは MCP 設定を配布物に載せられない（core を変えると upstream と衝突する）ため、
   本人が `aidlc angular-mcp` を実行したときだけハーネスのプロジェクト MCP 設定に書く。同名の別設定は上書きせず、`--remove` で戻せる。
   `/aidlc --doctor` は Angular ワークスペースで未設定のとき advisory で知らせる。
+- **古い Angular（CLI 20.2 未満）**: `aidlc angular-mcp --bridge` で、版を固定した新しい CLI（既定 22.3.0）を
+  ランチャー `angular-mcp-bridge.ts` 経由で起動する。新しい CLI はプロジェクトの古い CLI に処理を渡してしまうので
+  `NG_DISABLE_VERSION_CHECK=true` で止め、新しい CLI が要る Node.js を `--node` で指定できる（プロジェクトの Node は変えない）。
+  Angular 12 のワークスペースで `list_projects` が正しく読めることを確かめた。`get_best_practices` は 21 未満では
+  版ごとのガイドが無く現行 Angular 向けを返すため、ブリッジでは `list_projects` だけを使う。初回起動時に npm から取得するので、
+  既定では使わず本人が `--bridge` を選んだときだけにした。使い方は `docs/angular/05-angular-mcp.ja.md`。

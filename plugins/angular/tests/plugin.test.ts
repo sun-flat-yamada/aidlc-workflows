@@ -19,7 +19,8 @@ import { fileURLToPath } from "node:url";
 import { validatePluginContent, walkMarkdownFiles } from "../../../tests/harness/plugin-kit.ts";
 import { evaluate } from "../tools/aidlc-sensor-angular-acceptance-gate.ts";
 import { scanProject } from "../tools/aidlc-sensor-angular-test-integrity.ts";
-import { serverEntry, supportsMcp } from "../tools/angular-mcp-config.ts";
+import { bridgeEntry, bridgeNodeFits, isPluginEntry, serverEntry, supportsMcp } from "../tools/angular-mcp-config.ts";
+import { bridgeEnv, npxScript } from "../tools/angular-mcp-bridge.ts";
 import { inspect, minVersion, pinFits, recommendNode, satisfies } from "../tools/angular-env-lib.ts";
 import { deflateRawSync } from "node:zlib";
 import { checkBindings, extractBindingsYaml, parseYaml } from "../tools/angular-bindings-lib.ts";
@@ -507,6 +508,123 @@ describe("aidlc angular-mcp adds the local Angular CLI MCP server", () => {
     const other = run(tool, [], ".aidlc");
     expect(other.status).toBe(0);
     expect(other.stdout).toContain('"angular-cli"');
+  });
+});
+
+describe("aidlc angular-mcp --bridge serves projects whose CLI has no ng mcp", () => {
+  const tool = join(PLUGIN_ROOT, "tools", "angular-mcp.ts");
+  const doctor = join(PLUGIN_ROOT, "tools", "angular-doctor.ts");
+  const bridge = join(PLUGIN_ROOT, "tools", "angular-mcp-bridge.ts");
+  let project = "";
+
+  const run = (script: string, args: string[], harness = ".claude") =>
+    spawnSync(process.execPath, [script, ...args], {
+      timeout: remainingOperationTimeoutMs(NATIVE_STARTUP_TIMEOUT_MS),
+      encoding: "utf-8",
+      env: { ...process.env, AIDLC_PROJECT_DIR: project, AIDLC_HARNESS_DIR: harness },
+    });
+  const setCli = (version: string) => {
+    mkdirSync(join(project, "node_modules", "@angular", "cli"), { recursive: true });
+    writeFileSync(join(project, "node_modules", "@angular", "cli", "package.json"), JSON.stringify({ version }));
+  };
+  const mcpJson = () => JSON.parse(readFileSync(join(project, ".mcp.json"), "utf-8"));
+
+  beforeAll(() => {
+    project = mkdtempSync(join(tmpdir(), "aidlc-angular-mcp-bridge-"));
+    writeFileSync(join(project, "angular.json"), "{}\n");
+  });
+
+  afterAll(() => {
+    if (project) rmSync(project, { recursive: true, force: true });
+  });
+
+  test("the bridge entry starts the plugin's launcher with a pinned CLI", () => {
+    expect(bridgeEntry(".claude", undefined, undefined, "linux")).toEqual({ command: "bun", args: [".claude/tools/angular-mcp-bridge.ts", "--cli", "22.3.0"] });
+    const windows = bridgeEntry(".claude", "22.3.0", "C:\\node22\\node.exe", "win32");
+    expect(windows.command).toBe("cmd");
+    expect(windows.args.slice(0, 3)).toEqual(["/c", "bun", ".claude/tools/angular-mcp-bridge.ts"]);
+    expect(isPluginEntry(windows)).toBe(true);
+    expect(bridgeEntry(".kiro", "21.2.31", "/opt/node22/bin/node", "linux").args).toEqual([
+      ".kiro/tools/angular-mcp-bridge.ts", "--cli", "21.2.31", "--node", "/opt/node22/bin/node",
+    ]);
+    expect(isPluginEntry(bridgeEntry(".claude"))).toBe(true);
+    expect(isPluginEntry(serverEntry("win32"))).toBe(true);
+    expect(isPluginEntry({ command: "npx", args: ["-y", "@angular/cli", "mcp"] })).toBe(false);
+    expect(bridgeNodeFits("v22.22.3")).toBe(true);
+    expect(bridgeNodeFits("v22.12.0")).toBe(false);
+    expect(bridgeNodeFits("v24.15.0")).toBe(true);
+    expect(bridgeNodeFits("v24.14.9")).toBe(false);
+    expect(bridgeNodeFits("v26.0.0")).toBe(true);
+    expect(bridgeNodeFits("v16.20.2")).toBe(false);
+    expect(bridgeNodeFits("v23.9.0")).toBe(false);
+  });
+
+  test("the launcher finds npx beside the node and puts that node first on PATH", () => {
+    expect(npxScript("/opt/node22/bin/node", "linux").replace(/\\/g, "/")).toBe("/opt/node22/lib/node_modules/npm/bin/npx-cli.js");
+    expect(npxScript("C:/nvm4w/v22/node.exe", "win32").replace(/\\/g, "/")).toBe("C:/nvm4w/v22/node_modules/npm/bin/npx-cli.js");
+    const env = bridgeEnv(join("/opt", "node22", "bin", "node"), { Path: "/usr/bin", HOME: "/h" });
+    expect(env.Path?.startsWith(join("/opt", "node22", "bin"))).toBe(true);
+    expect(env.Path?.endsWith("/usr/bin")).toBe(true);
+    expect(env.NG_DISABLE_VERSION_CHECK).toBe("true");
+    expect(env.NG_CLI_ANALYTICS).toBe("false");
+  });
+
+  test.skipIf(process.platform === "win32")("the launcher refuses a node older than the CLI needs, naming the fix", () => {
+    const fake = join(project, "old-node");
+    writeFileSync(fake, "#!/bin/sh\necho v16.20.2\n", { mode: 0o755 });
+    const result = run(bridge, ["--cli", "22.3.0", "--node", fake]);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("v16.20.2");
+    expect(result.stderr).toContain("--node");
+    expect(run(bridge, ["--cli", "12.2.18"]).stderr).toContain("20.2.0 or later");
+  });
+
+  test("an old CLI is refused without --bridge, with the way to bridge it", () => {
+    setCli("12.2.18");
+    const result = run(tool, []);
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain("--bridge");
+    expect(existsSync(join(project, ".mcp.json"))).toBe(false);
+    expect(run(tool, ["--cli", "12.2.18"]).status).toBe(1);
+  });
+
+  test("adds the bridge, is idempotent, switches to the project's CLI after an upgrade, and removes", () => {
+    const added = run(tool, ["--bridge", "--node", process.execPath]);
+    expect(added.status, added.stdout).toBe(0);
+    expect(added.stdout).toContain("Added");
+    expect(mcpJson().mcpServers["angular-cli"]).toEqual(bridgeEntry(".claude", "22.3.0", process.execPath));
+    expect(run(tool, ["--bridge", "--node", process.execPath]).stdout).toContain("already runs");
+    const old = JSON.parse(run(doctor, []).stdout).checks;
+    expect(old.find((c: { label: string }) => c.label === "Angular CLI MCP server configured").pass).toBe(true);
+    expect(old.find((c: { label: string }) => c.label.startsWith("Angular CLI MCP server runs the project's own")).pass).toBe(true);
+
+    setCli("22.3.0");
+    const upgraded = JSON.parse(run(doctor, []).stdout).checks;
+    expect(upgraded.find((c: { label: string }) => c.label.startsWith("Angular CLI MCP server runs the project's own")).pass).toBe(false);
+    const switched = run(tool, []);
+    expect(switched.status, switched.stdout).toBe(0);
+    expect(switched.stdout).toContain("Replaced");
+    expect(mcpJson().mcpServers["angular-cli"]).toEqual(serverEntry());
+
+    expect(run(tool, ["--remove"]).status).toBe(0);
+    expect(mcpJson().mcpServers["angular-cli"]).toBeUndefined();
+  });
+
+  test("keeps Codex's TOML in step across bridge, switch and removal", () => {
+    setCli("12.2.18");
+    mkdirSync(join(project, ".codex"), { recursive: true });
+    writeFileSync(join(project, ".codex", "config.toml"), 'model = "x"\n\n[mcp_servers.other]\ncommand = "y"\n');
+    expect(run(tool, ["--bridge"], ".codex").status).toBe(0);
+    const toml = () => readFileSync(join(project, ".codex", "config.toml"), "utf-8");
+    expect(toml()).toContain('".codex/tools/angular-mcp-bridge.ts", "--cli", "22.3.0"]');
+    expect(run(tool, ["--bridge"], ".codex").stdout).toContain("already runs");
+    setCli("22.3.0");
+    expect(run(tool, [], ".codex").stdout).toContain("Replaced");
+    expect(toml()).not.toContain("angular-mcp-bridge");
+    expect(toml().match(/\[mcp_servers\.angular-cli\]/g)?.length).toBe(1);
+    expect(run(tool, ["--remove"], ".codex").status).toBe(0);
+    expect(toml()).not.toContain("angular-cli");
+    expect(toml()).toContain("[mcp_servers.other]");
   });
 });
 

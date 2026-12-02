@@ -12,7 +12,8 @@ fragments:
 
 For a scanned repository with an `angular.json`, and when the `angular-cli`
 MCP server is available (added with `{{INVOKE}} angular-mcp`; it runs the
-repository's own Angular CLI on this machine, read-only and offline), brief the
+repository's own Angular CLI on this machine, read-only and offline, or, for an
+Angular CLI older than 20.2, a pinned newer CLI as a bridge), brief the
 developer to take the workspace facts from it rather than inferring them:
 
 - `list_projects`: every application and library, its type, root, source root
@@ -20,6 +21,8 @@ developer to take the workspace facts from it rather than inferring them:
 - `onpush_zoneless_migration`, called on the main application's source root:
   which components are not yet `OnPush` or still depend on zone.js. Record the
   result as change-detection debt, a fact about the code, not a task.
+  Skip it when `list_projects` reports a `frameworkVersion` below 20 (the
+  bridge): its advice is written for current Angular.
 
 Without the server, the developer reads `angular.json` and the components
 directly. Either way, run `{{INVOKE}} angular-env` in the repository and
