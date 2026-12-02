@@ -2,9 +2,12 @@
 //
 //   aidlc angular-cases <file>... [--out <dir>] [--sheet <name>]... [--alias "<header>=<field>"]...
 //
-// Converts the team's acceptance cases (.xlsx, .csv or a Markdown table) to
-// angular-acceptance-cases.json and a readable angular-acceptance-cases.md in
-// <dir> (default: the current folder). The JSON records each source file's
+// Converts the team's acceptance cases to angular-acceptance-cases.json and a
+// readable angular-acceptance-cases.md in <dir>. A file is a case table
+// (.xlsx, .csv, .tsv), test-first perspectives / conditions / items as JSON or
+// YAML (.json, .yaml, .yml), or a Markdown / text document (.md, .markdown,
+// .txt) of headings and labelled lists, with or without case tables in it.
+// <dir> defaults to the current folder. The JSON records each source file's
 // SHA-256 and the hash of the cases, which the angular-acceptance-gate sensor
 // recomputes. Exit 0 with at least one case, 1 otherwise, 2 on bad usage.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -14,27 +17,47 @@ import {
   CASE_FIELDS,
   type CaseFile,
   hashCases,
+  type ParseResult,
   parseCsv,
-  parseMarkdownTables,
+  parseMarkdownDocument,
   parseSheets,
+  parseStructured,
   renderChecklist,
   sha256,
 } from "./angular-cases-lib.ts";
-import { readXlsx, type Sheet, XlsxError } from "./angular-xlsx.ts";
+import { readXlsx, XlsxError } from "./angular-xlsx.ts";
 
 export const CASES_JSON = "angular-acceptance-cases.json";
 
 function usage(message: string): number {
-  process.stderr.write(`${message}\nusage: aidlc angular-cases <file.xlsx|.csv|.md>... [--out <dir>] [--sheet <name>] [--alias "<header>=<field>"]\n`);
+  process.stderr.write(
+    `${message}\nusage: aidlc angular-cases <file.xlsx|.csv|.tsv|.json|.yaml|.md|.txt>... [--out <dir>] [--sheet <name>] [--alias "<header>=<field>"]\n`,
+  );
   return 2;
 }
 
-export function sheetsOf(path: string, buf: Buffer): Sheet[] {
-  const lower = path.toLowerCase();
-  if (lower.endsWith(".xlsx")) return readXlsx(buf);
-  if (lower.endsWith(".csv")) return [parseCsv(buf.toString("utf-8"), basename(path))];
-  if (lower.endsWith(".md")) return [parseMarkdownTables(buf.toString("utf-8"), basename(path))];
-  throw new XlsxError(`${basename(path)}: use .xlsx, .csv or .md (an .xls workbook must be saved as .xlsx first)`);
+type Aliases = Partial<Record<CaseField, string[]>>;
+
+/** Reads one case file by its extension; every form gives the same case shape. */
+export function parseFile(path: string, buf: Buffer, options: { sheets: string[]; aliases: Aliases }): ParseResult {
+  const name = basename(path);
+  const lower = name.toLowerCase();
+  const text = () => buf.toString("utf-8").replace(/^\uFEFF/, "");
+  if (lower.endsWith(".xlsx")) return parseSheets(readXlsx(buf), options);
+  if (lower.endsWith(".csv")) return parseSheets([parseCsv(text(), name)], options);
+  if (lower.endsWith(".tsv")) return parseSheets([parseCsv(text(), name, "\t")], options);
+  if (/\.(md|markdown|txt)$/.test(lower)) return parseMarkdownDocument(text(), name, options);
+  if (lower.endsWith(".json")) return parseStructured(parseData(() => JSON.parse(text()), "JSON"), name, options);
+  if (/\.ya?ml$/.test(lower)) return parseStructured(parseData(() => Bun.YAML.parse(text()), "YAML"), name, options);
+  throw new XlsxError(`${name}: use .xlsx, .csv, .tsv, .json, .yaml, .md or .txt (an .xls workbook must be saved as .xlsx first)`);
+}
+
+function parseData(read: () => unknown, kind: string): unknown {
+  try {
+    return read();
+  } catch (e) {
+    throw new XlsxError(`not valid ${kind}: ${e instanceof Error ? e.message : String(e)}`);
+  }
 }
 
 export function main(argv: string[]): number {
@@ -69,7 +92,7 @@ export function main(argv: string[]): number {
     }
     let parsed: ReturnType<typeof parseSheets>;
     try {
-      parsed = parseSheets(sheetsOf(path, buf), { sheets, aliases });
+      parsed = parseFile(path, buf, { sheets, aliases });
     } catch (e) {
       process.stdout.write(`${f}: ${e instanceof Error ? e.message : String(e)}. Nothing written.\n`);
       return 1;
@@ -92,7 +115,11 @@ export function main(argv: string[]): number {
   writeFileSync(join(outDir, "angular-acceptance-cases.md"), renderChecklist(file));
   process.stdout.write(`${file.cases.length} case(s) from ${file.sources.length} file(s) -> ${relative(projectDir, join(outDir, CASES_JSON)) || CASES_JSON}\n`);
   for (const w of file.warnings) process.stdout.write(`warning: ${w}\n`);
-  if (file.cases.length === 0) process.stdout.write("No case found: the header row needs a test ID column, a steps column and one more known column (see --alias).\n");
+  if (file.cases.length === 0) {
+    process.stdout.write(
+      "No case found: a table needs a test ID column, a steps, expected-result or condition column and one more known column; a document needs items that start with a test ID (see --alias).\n",
+    );
+  }
   return file.cases.length > 0 ? 0 : 1;
 }
 

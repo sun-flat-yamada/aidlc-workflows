@@ -1,7 +1,7 @@
 {
   "name": "angular",
-  "version": "0.3.0",
-  "description": "Angular front-end pack: Angular implementation rules, a UI Bindings table (element to operation to state) checked against the contract, mock-ups and templates, a change impact map, the build-lint-unit loop, human-written acceptance cases (converted from Excel, CSV or Markdown) as the final gate, advisory gate sensors, and the local Angular CLI MCP server.",
+  "version": "0.4.0",
+  "description": "Angular front-end pack: Angular implementation rules, a UI Bindings table (element to operation to state) checked against the contract, mock-ups and templates, a change impact map, the build-lint-unit loop, human-written acceptance cases (spreadsheets, or test-first perspectives, conditions and items in Markdown, text, JSON or YAML) as the final gate, advisory gate sensors, and the local Angular CLI MCP server.",
   "author": {
     "name": "sun-flat-yamada"
   },
@@ -24,7 +24,7 @@
       },
       "angular-cases": {
         "script": "tools/angular-cases.ts",
-        "description": "Convert acceptance cases (.xlsx, .csv or a Markdown table) to angular-acceptance-cases.json"
+        "description": "Convert acceptance cases (tables, or test-first perspectives/conditions/items in md/txt/json/yaml) to JSON"
       },
       "angular-bindings-check": {
         "script": "tools/angular-bindings-check.ts",

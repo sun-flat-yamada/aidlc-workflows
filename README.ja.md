@@ -29,7 +29,7 @@ flowchart LR
 | 入力物 | 要件ドキュメント（機能要件 `FR*`・受け入れ基準 `AC*`） | 必須 | 対象リポジトリ（例: `docs/specs/`）またはチャットで提示 | [入力物と配置場所](docs/angular/02-inputs.ja.md#1-要件ドキュメント必須) |
 | 入力物 | OpenAPI 仕様（`operationId` 付き `.yaml` / `.json`） | API ありなら推奨 | 対象リポジトリ（例: `docs/api/openapi.yaml`） | [入力物と配置場所](docs/angular/02-inputs.ja.md#2-openapi-仕様api-がある場合は推奨) |
 | 入力物 | デザインモックアップ HTML/CSS（`data-ui-id` 付き） | UI ありなら推奨 | 対象リポジトリ（例: `docs/design/*.html`） | [入力物と配置場所](docs/angular/02-inputs.ja.md#3-デザインモックアップ-htmlcssui-がある場合は推奨) |
-| 入力物 | 人間が書いた受け入れ試験仕様（`.xlsx` / `.csv` / `.md`） | 推奨（最終ゲート） | 対象リポジトリ（例: `docs/tests/acceptance-cases.xlsx`） | [入力物と配置場所](docs/angular/02-inputs.ja.md#4-人間が書いた受け入れ試験仕様最終ゲート推奨) |
+| 入力物 | 人間が書いた受け入れ試験仕様（表: `.xlsx` / `.csv`、テストファーストの観点・条件・項目: `.md` / `.txt` / `.json` / `.yaml`） | 推奨（最終ゲート） | 対象リポジトリ（例: `docs/tests/acceptance-cases.xlsx`） | [入力物と配置場所](docs/angular/02-inputs.ja.md#4-人間が書いた受け入れ試験仕様最終ゲート推奨) |
 
 ## 最短スタート（Claude Code の例）
 
@@ -89,7 +89,7 @@ flowchart LR
 | ドキュメント | 内容 |
 | --- | --- |
 | [01. 導入手順](docs/angular/01-setup.ja.md) | 前提ツール、AI-DLC 本体とプラグインのビルド・導入（ハーネス別）、MCP・`graphify` 設定、`aidlc doctor` での確認手順 |
-| [02. 人間が用意する入力物と配置場所](docs/angular/02-inputs.ja.md) | 対象リポジトリのディレクトリ構成、要件・OpenAPI・モックアップ・受け入れ試験仕様（Excel/CSV/Markdown）の書式と配置ルール、入力間の優先順位 |
+| [02. 人間が用意する入力物と配置場所](docs/angular/02-inputs.ja.md) | 対象リポジトリのディレクトリ構成、要件・OpenAPI・モックアップ・受け入れ試験仕様（Excel/CSV、またはテストファーストの観点・条件・項目を Markdown/JSON/YAML で）の書式と配置ルール、入力間の優先順位 |
 | [03. 開発フローと各ゲートでの確認事項](docs/angular/03-workflow.ja.md) | Inception〜Construction の各ステージで AI が行うこと、プラグインが効かせる検査、人間が承認ゲートで確認すべき具体項目 |
 | [04. コマンド・センサー・トラブルシューティング](docs/angular/04-commands-and-checks.ja.md) | 全 4 コマンドのオプションと実行例、全 5 センサーの発火条件と検査内容、よくあるエラーの対処法 |
 
