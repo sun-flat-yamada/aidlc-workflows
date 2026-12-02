@@ -2,7 +2,17 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { inspect } from "./angular-env-lib.ts";
-import { configTarget, configuredState, isAngularWorkspace, serverEntry } from "./angular-mcp-config.ts";
+import {
+  BRIDGE_SCRIPT,
+  configTarget,
+  configuredState,
+  currentEntry,
+  isAngularWorkspace,
+  isBridgeEntry,
+  localCliVersion,
+  serverEntry,
+  supportsMcp,
+} from "./angular-mcp-config.ts";
 
 const projectDir = process.env.AIDLC_PROJECT_DIR ?? process.cwd();
 const harnessDir = process.env.AIDLC_HARNESS_DIR ?? ".claude";
@@ -28,9 +38,20 @@ if (isAngularWorkspace(projectDir) && target) {
   checks.push({
     pass: configuredState(projectDir, target, serverEntry()) !== "absent",
     label: "Angular CLI MCP server configured",
-    fix: `Run \`${entry} angular-mcp\` to add it (local, read-only, offline), or ignore this if you do not want it.`,
+    fix: `Run \`${entry} angular-mcp\` to add it (local, read-only, offline; with \`--bridge\` when the project's Angular CLI is older than 20.2), or ignore this if you do not want it.`,
     severity: "advisory",
   });
+  const current = currentEntry(projectDir, target).entry;
+  if (isBridgeEntry(current)) {
+    checks.push(installed(`tools/${BRIDGE_SCRIPT}`));
+    const version = localCliVersion(projectDir);
+    checks.push({
+      pass: !(version && supportsMcp(version)),
+      label: "Angular CLI MCP server runs the project's own CLI when it can",
+      fix: `The project's Angular CLI ${version} now has \`ng mcp\`: run \`${entry} angular-mcp\` to switch from the bridge to it (nothing downloaded, and a guide for the installed Angular).`,
+      severity: "advisory",
+    });
+  }
 }
 
 if (isAngularWorkspace(projectDir)) {

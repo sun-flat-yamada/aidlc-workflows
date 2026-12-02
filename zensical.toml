@@ -166,6 +166,7 @@ nav = [
     "angular/02-inputs.ja.md",
     "angular/03-workflow.ja.md",
     "angular/04-commands-and-checks.ja.md",
+    "angular/05-angular-mcp.ja.md",
     { "装置制御 GUI ガイド" = [
       "angular/device-gui/README.ja.md",
       "angular/device-gui/01-environment.ja.md",

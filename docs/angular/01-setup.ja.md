@@ -15,7 +15,7 @@
 | AI ハーネス | 必須 | Claude Code / Codex CLI (`>= 0.145.0`) / Kiro IDE・Kiro CLI (`>= 2.24.1`, V2 は `>= 2.6.0`) / Cursor / opencode / GitHub Copilot CLI (`>= 1.0.74`) のいずれか |
 | Git | 必須 | Codex CLI と Cursor は Git リポジトリ内でのみフックを認識するため、対象プロジェクトは `git init` 済みであること |
 | Bun | 必須（ビルド時） | この fork から `dist/plugins/` を生成するために必要（[bun.sh](https://bun.sh/)） |
-| Node.js / Angular CLI | 必須（対象プロジェクト側） | 対象 Angular リポジトリの `node_modules` が `npm ci` 等で導入済みであること。Angular CLI MCP を使う場合は `@angular/cli >= 20.2` |
+| Node.js / Angular CLI | 必須（対象プロジェクト側） | 対象 Angular リポジトリの `node_modules` が `npm ci` 等で導入済みであること。Angular CLI MCP を使う場合は `@angular/cli >= 20.2`（未満はブリッジ方式。[05](05-angular-mcp.ja.md)） |
 | Python 3.11+ / `uv` + `graphify` | 任意 | `codebase-atlas` で独立ファイル数え直し（`atlas-coverage`）を有効にする場合のみ必要 |
 
 ---
@@ -161,7 +161,7 @@ aidlc engine plugin sync
 
 ## 5. Angular CLI MCP サーバーの設定（任意・推奨）<a id="angular-cli-mcp-setup"></a>
 
-対象プロジェクトに `@angular/cli >= 20.2` が入っている場合、Angular CLI 内蔵の MCP サーバーを登録すると、既存解析とコード生成で `list_projects`・`get_best_practices`・`onpush_zoneless_migration` が決定的に使えるようになります。
+Angular CLI 内蔵の MCP サーバーを登録すると、既存解析とコード生成で `list_projects`・`get_best_practices`・`onpush_zoneless_migration` が決定的に使えるようになります。
 
 先に `--dry-run` で書き込み内容を確認してから適用します。
 
@@ -185,6 +185,10 @@ aidlc angular-mcp
 ```bash
 aidlc angular-mcp --remove
 ```
+
+プロジェクトの `@angular/cli` が 20.2 未満（Angular 12 など）の場合は、版を固定した新しい CLI をプロジェクトの横で動かす
+**ブリッジ方式**（`aidlc angular-mcp --bridge`）を使います。MCP サーバー用の Node.js の指定、動作確認、開発での使い方、
+トラブルシューティングは [05. Angular CLI MCP サーバーをローカルで使う](05-angular-mcp.ja.md) にまとめています。
 
 ---
 
