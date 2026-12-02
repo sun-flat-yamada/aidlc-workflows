@@ -42,9 +42,14 @@ open goes under `## Assumptions` with the most conservative reading.
 
 Add to the delegation prompt:
 
-- The Angular rules of the active team rules (standalone, `OnPush`, `inject()`,
-  signals, built-in control flow, the project's existing Angular version), and
-  that the developer reads `angular-implementation-guide.md` from its knowledge.
+- The Angular rules of the active team rules, and the Angular environment
+  from the reverse-engineering record (or `{{INVOKE}} angular-env` when there is
+  none): the Angular version and the APIs it has, so the developer writes, for
+  example, `NgModule` declarations, constructor injection, `@Input()` and
+  `*ngIf` in an Angular 12 project and never an API that version lacks; the
+  Node.js to run the project's commands with; and the exact build, lint and
+  unit-test-with-coverage commands. The developer reads
+  `angular-implementation-guide.md` from its knowledge.
 - That files in the plan's Reuse zone are not edited and Append-only files only
   gain lines; a needed change outside the plan goes into the plan first.
 - When the `angular-cli` MCP server is available (the person added it with
@@ -54,8 +59,8 @@ Add to the delegation prompt:
   guide that matches the installed Angular version, which wins over a general
   rule where they differ). Without the server, the knowledge guide alone
   applies.
-- That after each file set it runs the project's build, lint and unit tests
-  with coverage and repeats until all pass, without `.skip` / `.only`, lowered
+- That after each file set it runs those build, lint and unit-test commands
+  on that Node.js and repeats until all pass, without `.skip` / `.only`, lowered
   thresholds or `eslint-disable`.
 
 ## fragment: in:Sensors

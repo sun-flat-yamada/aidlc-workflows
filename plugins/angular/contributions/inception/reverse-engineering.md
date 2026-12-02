@@ -22,5 +22,12 @@ developer to take the workspace facts from it rather than inferring them:
   result as change-detection debt, a fact about the code, not a task.
 
 Without the server, the developer reads `angular.json` and the components
-directly. Either way, name the Angular and TypeScript versions from the
-repository's `package.json`.
+directly. Either way, run `{{INVOKE}} angular-env` in the repository and
+record its result in the scan results as the Angular environment: the Angular,
+TypeScript and Node.js versions (and the project's Node pin), the unit-test,
+E2E and lint runners, the build, lint and unit-test-with-coverage commands,
+and the Angular APIs that version has. Construction works from this record,
+so an Angular 12 project is planned and built with Angular 12 code on the
+Node.js Angular 12 needs. A warning it prints (Node on PATH outside the range,
+installed packages not matching `package.json`) goes into the record as a
+fact for the person, not a task to fix.

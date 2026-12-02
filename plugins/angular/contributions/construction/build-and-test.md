@@ -34,7 +34,8 @@ final gate of this stage. Do not rewrite them.
    list the case ids yourself and record the SHA-256 of the case file
    (`cases_sha256_before`).
 2. Write one end-to-end test per case (Playwright, or the E2E runner the project
-   already uses), in the project's E2E folder. The test title starts with
+   already uses, as `{{INVOKE}} angular-env` names it; a Protractor or Cypress
+   project keeps its runner), in the project's E2E folder. The test title starts with
    `[<case id>]`. A test covers one case; a case may have several tests.
 3. Steps follow the case in order. Elements are selected only by
    `[data-ui-id="<ui-id>"]` (cases refer to them as `@<ui-id>`); the route comes
@@ -66,7 +67,7 @@ and fix it with the smallest change in the right place:
 | A. API contract misread | Request path or body differs from the case, error not handled | The API service and request mapping, against the contract and the bindings |
 | R. Reuse broken | Duplicated HTTP, polling or feedback logic; `HttpClient` used in a feature | Use the shared module instead |
 | T. Test defect | Selector not found although the element exists, a race | The test's selector or waiting only; never an expected value |
-| E. Environment | Dev server or browser does not start | Report it in `test-results.md`; do not work around it |
+| E. Environment | Dev server or browser does not start; Node.js outside the range the project's Angular needs (`{{INVOKE}} angular-env` says so; with Angular 13 or older on Node 17 or later the build stops with `ERR_OSSL_EVP_UNSUPPORTED`) | Switch to the Node.js `angular-env` names and run again; otherwise report it in `test-results.md`. Do not work around it in code, dependencies or `NODE_OPTIONS` |
 
 Do not retry a fix that already failed; after three rounds that leave the same
 case failing, stop and put the remaining failures to the person with their

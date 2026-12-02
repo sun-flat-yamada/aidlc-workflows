@@ -1,6 +1,6 @@
 {
   "name": "angular",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Angular front-end pack: Angular implementation rules, a UI Bindings table (element to operation to state) checked against the contract, mock-ups and templates, a change impact map, the build-lint-unit loop, human-written acceptance cases (converted from Excel, CSV or Markdown) as the final gate, advisory gate sensors, and the local Angular CLI MCP server.",
   "author": {
     "name": "sun-flat-yamada"
@@ -18,6 +18,10 @@
       "memory": "memory/"
     },
     "commands": {
+      "angular-env": {
+        "script": "tools/angular-env.ts",
+        "description": "Show the Angular, TypeScript and Node.js versions this project needs, its commands and the APIs it has"
+      },
       "angular-mcp": {
         "script": "tools/angular-mcp.ts",
         "description": "Add the Angular CLI MCP server (local, read-only, offline) to this project's MCP settings"

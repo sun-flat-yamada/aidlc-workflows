@@ -20,6 +20,7 @@ import { validatePluginContent, walkMarkdownFiles } from "../../../tests/harness
 import { evaluate } from "../tools/aidlc-sensor-angular-acceptance-gate.ts";
 import { scanProject } from "../tools/aidlc-sensor-angular-test-integrity.ts";
 import { serverEntry, supportsMcp } from "../tools/angular-mcp-config.ts";
+import { inspect, minVersion, pinFits, recommendNode, satisfies } from "../tools/angular-env-lib.ts";
 import { deflateRawSync } from "node:zlib";
 import { checkBindings, extractBindingsYaml, parseYaml } from "../tools/angular-bindings-lib.ts";
 import { hashCases, parseCsv, parseMarkdownTables, parseSheets } from "../tools/angular-cases-lib.ts";
@@ -257,6 +258,150 @@ describe("angular-acceptance-gate judges the human-written cases", () => {
       expect(run().stdout).toContain('"pass":true');
     } finally {
       rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("angular-env adapts to the project's Angular and Node.js versions", () => {
+  let dir = "";
+  const write = (rel: string, text: string) => {
+    mkdirSync(dirname(join(dir, rel)), { recursive: true });
+    writeFileSync(join(dir, rel), text);
+  };
+  const angular12 = () => {
+    write(
+      "package.json",
+      JSON.stringify({
+        dependencies: { "@angular/core": "~12.2.0" },
+        devDependencies: { typescript: "~4.3.5", "@angular-devkit/build-angular": "~12.2.18", karma: "~6.3.0" },
+      }),
+    );
+    write(
+      "angular.json",
+      JSON.stringify({
+        defaultProject: "legacy",
+        projects: {
+          legacy: {
+            projectType: "application",
+            architect: {
+              build: { builder: "@angular-devkit/build-angular:browser" },
+              test: { builder: "@angular-devkit/build-angular:karma" },
+              e2e: { builder: "@angular-devkit/build-angular:protractor" },
+            },
+          },
+        },
+      }),
+    );
+  };
+
+  beforeAll(() => {
+    dir = mkdtempSync(join(tmpdir(), "angular-env-"));
+  });
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+  test("semver ranges as Angular and npm write them", () => {
+    expect(satisfies([14, 21, 3], "^12.14.0 || ^14.15.0")).toBe(true);
+    expect(satisfies([16, 20, 0], "^12.14.0 || ^14.15.0")).toBe(false);
+    expect(satisfies([12, 13, 0], "^12.14.0 || ^14.15.0")).toBe(false);
+    expect(satisfies([14, 0, 0], "^12.14.1 || >=14.0.0")).toBe(true);
+    expect(satisfies([22, 1, 0], ">=18.19 <23")).toBe(true);
+    expect(satisfies([4, 3, 5], "~4.3.5")).toBe(true);
+    expect(satisfies([4, 4, 0], "~4.3.5")).toBe(false);
+    expect(satisfies([14, 1, 0], "14.x")).toBe(true);
+    expect(minVersion("~12.2.0")).toEqual([12, 2, 0]);
+    expect(minVersion("^17.3.1 || ^18.0.0")).toEqual([17, 3, 1]);
+  });
+
+  test("a Node pin: a major is judged by its latest release, an LTS codename by its major", () => {
+    const range = "^12.14.0 || ^14.15.0";
+    expect(pinFits("14", range)).toBe(true);
+    expect(pinFits("v14.15.0", range)).toBe(true);
+    expect(pinFits("lts/fermium", range)).toBe(true);
+    expect(pinFits("16", range)).toBe(false);
+    expect(pinFits("lts/*", range)).toBe(null);
+    expect(recommendNode(range)).toBe("14");
+    expect(recommendNode("^18.13.0 || ^20.9.0")).toBe("20");
+  });
+
+  test("Angular 12 without node_modules: table range, Karma flags, Protractor, no lint, old APIs", () => {
+    rmSync(dir, { recursive: true, force: true });
+    mkdirSync(dir, { recursive: true });
+    angular12();
+    write(".nvmrc", "14\n");
+    const env = inspect(dir, { nodeOnPath: () => "v22.11.0" });
+    expect(env.angular).toEqual({ version: "12.2.0", major: 12, source: "package.json" });
+    expect(env.node.required).toBe("^12.14.0 || ^14.15.0");
+    expect(env.node.requiredSource).toBe("Angular compatibility table");
+    expect(env.node.pins).toEqual([{ source: ".nvmrc", value: "14", fits: true }]);
+    expect(env.node.onPathFits).toBe(false);
+    expect(env.node.recommended).toBe("14");
+    expect(env.warnings.join("\n")).toContain("ERR_OSSL_EVP_UNSUPPORTED");
+    expect(env.warnings.join("\n")).toContain("nvm use");
+    expect(env.typescript.fits).toBe(true);
+    expect(env.commands.unitWithCoverage).toBe("npx ng test --watch=false --code-coverage");
+    expect(env.commands.lint).toBe(null);
+    expect(env.tests.e2e).toContain("Protractor");
+    expect(env.features.every((f) => !f.available)).toBe(true);
+    expect(env.features.find((f) => f.id === "controlFlow")?.use).toContain("*ngIf");
+    expect(env.features.find((f) => f.id === "standalone")?.use).toContain("NgModule");
+  });
+
+  test("the table wins over the open-topped engines of an installed Angular 12, and a pin outside it is named", () => {
+    write("node_modules/@angular/core/package.json", JSON.stringify({ version: "12.2.17", engines: { node: "^12.14.1 || >=14.0.0" } }));
+    write(".nvmrc", "10\n");
+    const env = inspect(dir, { nodeOnPath: () => "v18.20.0" });
+    expect(env.angular).toEqual({ version: "12.2.17", major: 12, source: "installed" });
+    expect(env.node.required).toBe("^12.14.0 || ^14.15.0");
+    expect(env.node.onPathFits).toBe(false);
+    expect(env.warnings.join("\n")).toContain(".nvmrc says Node 10");
+    rmSync(join(dir, "node_modules"), { recursive: true, force: true });
+  });
+
+  test("a major newer than the table falls back to the installed engines, with a warning", () => {
+    write("node_modules/@angular/core/package.json", JSON.stringify({ version: "23.0.1", engines: { node: "^22.22.0 || >=24.0.0" } }));
+    const env = inspect(dir, { nodeOnPath: () => "v24.1.0" });
+    expect(env.node.required).toBe("^22.22.0 || >=24.0.0");
+    expect(env.node.requiredSource).toBe("installed @angular/core engines");
+    expect(env.node.onPathFits).toBe(true);
+    expect(env.warnings.join("\n")).toContain("newer than the built-in compatibility table");
+    rmSync(join(dir, "node_modules"), { recursive: true, force: true });
+  });
+
+  test("Angular 17.3 on the unit-test builder: new APIs, --coverage", () => {
+    rmSync(dir, { recursive: true, force: true });
+    mkdirSync(dir, { recursive: true });
+    write("package.json", JSON.stringify({ dependencies: { "@angular/core": "^17.3.0" }, devDependencies: { "@playwright/test": "^1.40.0" }, engines: { node: "^20.9.0" } }));
+    write(
+      "angular.json",
+      JSON.stringify({ projects: { app: { projectType: "application", architect: { test: { builder: "@angular/build:unit-test" }, lint: { builder: "@angular-eslint/builder:lint" } } } } }),
+    );
+    const env = inspect(dir, { nodeOnPath: () => "v20.11.0" });
+    expect(env.node.onPathFits).toBe(true);
+    expect(env.node.pins[0]).toEqual({ source: "package.json engines.node", value: "^20.9.0", fits: true });
+    expect(env.commands.unitWithCoverage).toBe("npx ng test --no-watch --coverage");
+    expect(env.commands.lint).toBe("npx ng lint");
+    expect(env.tests.e2e).toBe("Playwright");
+    expect(env.features.every((f) => f.available)).toBe(true);
+    expect(env.warnings).toEqual([]);
+  });
+
+  test("the command prints the summary and exits 1 outside an Angular workspace", () => {
+    const tool = join(PLUGIN_ROOT, "tools", "angular-env.ts");
+    const run = (project: string, args: string[] = []) =>
+      spawnSync(process.execPath, [tool, ...args], {
+        timeout: remainingOperationTimeoutMs(NATIVE_STARTUP_TIMEOUT_MS),
+        encoding: "utf-8",
+        env: { ...process.env, AIDLC_PROJECT_DIR: project },
+      });
+    const ok = run(dir);
+    expect(ok.status, ok.stderr).toBe(0);
+    expect(ok.stdout).toContain("Angular: 17.3.0");
+    expect(JSON.parse(run(dir, ["--json"]).stdout).angular.major).toBe(17);
+    const empty = mkdtempSync(join(tmpdir(), "angular-env-none-"));
+    try {
+      expect(run(empty).status).toBe(1);
+    } finally {
+      rmSync(empty, { recursive: true, force: true });
     }
   });
 });
