@@ -1,8 +1,9 @@
 # Angular Acceptance Gate Guide (angular plugin)
 
-The team's human-written acceptance cases (often a spreadsheet of subsystem
-tests) are the final quality gate of an Angular build: the AI does not decide
-for itself that it is done.
+The team's human-written acceptance cases (a spreadsheet of subsystem tests,
+or the test perspectives, conditions and items written test-first right after
+the requirements) are the final quality gate of an Angular build: the AI does
+not decide for itself that it is done.
 
 ## Why
 
@@ -26,11 +27,33 @@ for itself that it is done.
 `@<ui-id>` must name an element in the `## UI Bindings` table; flag one that
 does not before writing tests.
 
+## Test-first cases outside a spreadsheet
+
+The same fields can be written as a document. Labels and keys are the column
+names above, in Japanese or English (`観点` / perspective, `条件` / conditions,
+`要求ID` / requirements, `手順`, `期待結果`, ...):
+
+- **Markdown or text**: a heading `## 観点: <name>` opens a perspective; a
+  heading that starts with a test ID (`### ST-001 <title>`) or a line
+  `テストID: ST-001` opens an item; `- 手順:` and the list below it, or
+  `**期待結果**: ...`, fill a field. Conditions, requirement ids and priority
+  written under a perspective before its items apply to every item in it; a
+  condition line `C-01: <text>` there is a definition an item names by id
+  (`- 条件: C-01`). A case table inside the document is read under the same
+  perspective.
+- **JSON or YAML**: a list of items, or `perspectives` (or `観点`) holding
+  `conditions` and `items` (or `条件` / `項目`), nested as deep as the design
+  goes; a condition object with items under it is a condition of each of them.
+
+The converter warns when a defined condition is tested by no item and when a
+perspective has no items: in test-first design those are gaps, not noise.
+
 ## Reading the cases
 
 Convert the team's file with `aidlc angular-cases <file>... --out
-<record>/construction/build-and-test` (`.xlsx`, `.csv` or Markdown tables; add
-`--alias "<header>=<field>"` for a header it does not know). It writes
+<record>/construction/build-and-test` (`.xlsx`, `.csv`, `.tsv`, `.json`,
+`.yaml`, or a Markdown / text document with or without tables; add `--alias
+"<header>=<field>"` for a header or label it does not know). It writes
 `angular-acceptance-cases.json` and a Markdown checklist; read steps and
 expected values from the JSON, never retype them from the spreadsheet. The
 acceptance-gate sensor recomputes the hashes in that file, so an edited case or
