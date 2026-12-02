@@ -45,20 +45,23 @@ aidlc angular-bindings-check <frontend-components.md|bindings.yaml> [--matrix <o
 
 ### `aidlc angular-cases`
 
-人間が作成した受け入れ試験仕様（`.xlsx` / `.csv` / Markdown テーブル）を依存ライブラリなしで解析し、`angular-acceptance-cases.json` と可読チェックリスト `angular-acceptance-cases.md` を出力します。
+人間が作成した受け入れ試験仕様を依存ライブラリなしで解析し、`angular-acceptance-cases.json` と可読チェックリスト `angular-acceptance-cases.md` を出力します。
+表（`.xlsx` / `.csv` / `.tsv`）のほか、要求仕様からテストファーストで作ったテスト観点・条件・項目を、見出しと箇条書きの Markdown / テキスト（`.md` / `.txt`）、JSON（`.json`）、YAML（`.yaml` / `.yml`）のまま読めます。どの形から読んでも同じケースの形になります（書き方は [02. 入力物](02-inputs.ja.md#4-人間が書いた受け入れ試験仕様最終ゲート推奨)）。
 
 ```bash
-aidlc angular-cases <file.xlsx|.csv|.md>... [--out <dir>] [--sheet <name>]... [--alias "<header>=<field>"]...
+aidlc angular-cases <file.xlsx|.csv|.tsv|.json|.yaml|.md|.txt>... [--out <dir>] [--sheet <name>]... [--alias "<header>=<field>"]...
 ```
 
 | オプション | 内容 |
 | --- | --- |
 | `--out <dir>` | 出力先ディレクトリ（既定: カレントディレクトリ）。Build & Test では `<record>/construction/build-and-test` を指定 |
 | `--sheet <name>` | `.xlsx` で読み込むシート名を限定（複数指定可） |
-| `--alias "<header>=<field>"` | 既定にない列見出しをフィールドへ割り当て（複数指定可）。`<field>` は `id`, `category`, `title`, `priority`, `preconditions`, `initialDeviceState`, `mockApi`, `steps`, `expectedUi`, `expectedCss`, `expectedApi`, `notes` のいずれか |
+| `--alias "<header>=<field>"` | 既定にない列見出し・ラベル・キーをフィールドへ割り当て（複数指定可。表・文書・JSON / YAML に共通）。`<field>` は `id`, `category`, `title`, `priority`, `preconditions`, `initialDeviceState`, `mockApi`, `steps`, `expectedUi`, `expectedCss`, `expectedApi`, `notes`, `perspective`, `conditions`, `requirements` のいずれか |
 
 - 終了コード: `0` = 1 件以上抽出成功 / `1` = 0 件または読み込み失敗 / `2` = 引数エラー
 - 出力される `angular-acceptance-cases.json` には `sources[].sha256`（元ファイルハッシュ）と `casesSha256`（ケース配列ハッシュ）が記録されます。
+- 各ケースには、あれば `perspective`（観点）・`conditions`（条件。観点から受け継いだもの＋ID で参照した条件を「`C-01: 本文`」に展開したもの）・`requirements`（要求 ID）が入ります。無いときは項目ごと出ないので、これらの列が無い既存の表から出るハッシュは変わりません。
+- 警告: どの項目からも参照されない条件定義、項目が 1 つも無い観点、手順の無い項目（テストファーストで手順が未記入のとき）を知らせます。
 
 ### `aidlc atlas-graph`
 
@@ -106,7 +109,7 @@ aidlc atlas-graph check [--repo <repo>] [--codekb <folder>] [--json]
 | `aidlc doctor` で `Angular CLI MCP server configured` が advisory になる | MCP 設定がまだ書かれていない（または `@angular/cli < 20.2`） | MCP を使う場合は `aidlc angular-mcp` を実行。使わない場合はそのまま無視して問題ない |
 | `aidlc angular-mcp` が「既存設定と異なる」と表示して書き込まない | 同名 `angular-cli` の別設定が既にある（上書き防止仕様） | 既存の MCP 設定ファイルを確認し、不要なら手動削除してから再実行する |
 | `aidlc angular-cases` で `.xls` ファイルがエラーになる | 旧バイナリ Excel 形式（`.xls`）は非対応 | Excel / LibreOffice 等で `.xlsx` 形式で保存し直してから実行する |
-| `aidlc angular-cases` で `No case found` になる | 見出し行に「ID 列 + 手順列 + 既知の列もう 1 つ」が見つからない | 列見出しを [02. 入力物](02-inputs.ja.md#4-人間が書いた受け入れ試験仕様最終ゲート推奨) の既定名に合わせるか、`--alias "<見出し>=<field>"` を指定する |
+| `aidlc angular-cases` で `No case found` になる | 表では見出し行に「ID 列 ＋（手順・期待結果・条件のいずれかの列）＋ 既知の列もう 1 つ」が無い。文書では項目がテスト ID（`ST-001` のように英字で始まり、`-` か `_` と数字を含む）で始まっていない | 列見出し・ラベルを [02. 入力物](02-inputs.ja.md#4-人間が書いた受け入れ試験仕様最終ゲート推奨) の既定名に合わせるか、`--alias "<見出し>=<field>"` を指定する |
 | `angular-ui-bindings` で `data-ui-id` 不一致エラーが出る | モックアップ HTML、UI Bindings 表、生成テンプレートのいずれかで ID が抜けている／余分にある | 装飾用の要素なら `## UI Bindings` の `static:` に追加、操作・検証対象なら `elements:` とテンプレート双方に同じ `data-ui-id` を揃える |
 | `angular-acceptance-gate` でハッシュ不一致が出る | 変換後に元の試験仕様ファイルや `angular-acceptance-cases.json` が編集された | AI がテストを通すために書き換えていないか確認する。人間が意図して仕様を更新した場合は `aidlc angular-cases` を再実行してテストをやり直す |
 | `build-and-test` で同じケースが 3 回失敗して止まった | 無限ループ防止の上限に到達した | AI が提示した失敗分類（B / D / A / R / T / E）を確認し、仕様の曖昧さ・環境問題・モック条件を人間が判断して指示を出す |

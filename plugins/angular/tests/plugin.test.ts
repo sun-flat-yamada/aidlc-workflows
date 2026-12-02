@@ -23,7 +23,14 @@ import { serverEntry, supportsMcp } from "../tools/angular-mcp-config.ts";
 import { inspect, minVersion, pinFits, recommendNode, satisfies } from "../tools/angular-env-lib.ts";
 import { deflateRawSync } from "node:zlib";
 import { checkBindings, extractBindingsYaml, parseYaml } from "../tools/angular-bindings-lib.ts";
-import { hashCases, parseCsv, parseMarkdownTables, parseSheets } from "../tools/angular-cases-lib.ts";
+import {
+  hashCases,
+  parseCsv,
+  parseMarkdownDocument,
+  parseMarkdownTables,
+  parseSheets,
+  parseStructured,
+} from "../tools/angular-cases-lib.ts";
 import { readXlsx } from "../tools/angular-xlsx.ts";
 import { run as runBindingsSensor } from "../tools/aidlc-sensor-angular-ui-bindings.ts";
 
@@ -601,6 +608,162 @@ describe("angular-cases reads xlsx, CSV and Markdown alike", () => {
       expect(r.status).toBe(1);
       expect(r.stdout).toContain("not a ZIP file");
       expect(existsSync(join(project, "angular-acceptance-cases.json"))).toBe(false);
+    } finally {
+      rmSync(project, { recursive: true, force: true });
+    }
+  });
+});
+
+// The same test-first cases (perspective -> conditions -> items) in each form a team may write them.
+const TEST_FIRST_MD = [
+  "# 受け入れ試験仕様",
+  "",
+  "要件: FR1",
+  "",
+  "## 観点: 入力値の境界",
+  "要求ID: FR1-2, AC1.2.1",
+  "優先度: 高",
+  "",
+  "### 条件",
+  "- 管理者でログインしている",
+  "- C-01: DHCP が無効",
+  "- C-02: DHCP が有効",
+  "",
+  "### ST-001 正しいアドレスを保存できる",
+  "- 条件: C-01",
+  "- 手順:",
+  "  1. @ip-address に 192.168.0.20 を入力",
+  "  2. @save-button を押す",
+  "- 期待結果:",
+  "  - @status-message に「保存しました」",
+  '- 期待APIリクエスト: PUT /api/v1/network/ipv4 {"address":"192.168.0.20"}',
+  "",
+  "## 観点2 画面の初期表示",
+  "",
+  "| テストID | 条件 | 期待結果 |",
+  "| --- | --- | --- |",
+  "| ST-010 | 初回起動 | @ip-address が空欄 |",
+  "",
+].join("\n");
+
+const TEST_FIRST_YAML = [
+  "requirements: [FR1]",
+  "perspectives:",
+  "  - title: 入力値の境界",
+  "    requirements: [FR1-2, AC1.2.1]",
+  "    priority: 高",
+  "    conditions:",
+  "      - text: 管理者でログインしている",
+  "      - { id: C-01, text: DHCP が無効 }",
+  "      - { id: C-02, text: DHCP が有効 }",
+  "    items:",
+  "      - id: ST-001",
+  "        title: 正しいアドレスを保存できる",
+  "        conditions: [C-01]",
+  "        steps: ['@ip-address に 192.168.0.20 を入力', '@save-button を押す']",
+  "        expected: ['@status-message に「保存しました」']",
+  "        expectedApi:",
+  "          - { method: PUT, path: /api/v1/network/ipv4, body: { address: 192.168.0.20 } }",
+  "  - 観点: 観点2 画面の初期表示",
+  "    条件:",
+  "      - 条件: 初回起動",
+  "        項目:",
+  "          - { テストID: ST-010, 期待結果: '@ip-address が空欄' }",
+  "",
+].join("\n");
+
+describe("angular-cases reads test-first perspectives, conditions and items in any form", () => {
+  const strip = (cs: ReturnType<typeof parseSheets>["cases"]) => cs.map(({ sheet: _s, row: _r, ...rest }) => rest);
+
+  test("a Markdown document, YAML and JSON give the same cases, with inherited and referenced conditions", () => {
+    const md = parseMarkdownDocument(TEST_FIRST_MD, "cases.md");
+    const yaml = parseStructured(Bun.YAML.parse(TEST_FIRST_YAML), "cases.yaml");
+    const json = parseStructured(JSON.parse(JSON.stringify(Bun.YAML.parse(TEST_FIRST_YAML))), "cases.json");
+    expect(md.cases.map((c) => c.id)).toEqual(["ST-001", "ST-010"]);
+    expect(strip(yaml.cases)).toEqual(strip(md.cases));
+    expect(strip(json.cases)).toEqual(strip(md.cases));
+    const [first, second] = md.cases;
+    expect(first).toMatchObject({
+      perspective: "入力値の境界",
+      priority: "高",
+      title: "正しいアドレスを保存できる",
+      conditions: ["管理者でログインしている", "C-01: DHCP が無効"],
+      requirements: ["FR1", "FR1-2", "AC1.2.1"],
+      expectedUi: ["@status-message に「保存しました」"],
+      uiRefs: ["ip-address", "save-button", "status-message"],
+    });
+    expect(first.steps.map((s) => s.action)).toEqual(["@ip-address に 192.168.0.20 を入力", "@save-button を押す"]);
+    expect(first.expectedApi[0]).toMatchObject({ method: "PUT", path: "/api/v1/network/ipv4", body: { address: "192.168.0.20" } });
+    expect(second).toMatchObject({ perspective: "観点2 画面の初期表示", conditions: ["初回起動"], requirements: ["FR1"], steps: [] });
+    expect(md.cases[0].row).toBe(14);
+    expect(md.cases[1].row).toBe(27);
+    // C-02 is defined but no item tests it; ST-010 has no steps yet.
+    for (const r of [md, yaml]) {
+      expect(r.warnings.some((w) => w.includes('condition "C-02" is not used'))).toBe(true);
+      expect(r.warnings).toContain("ST-010: no steps");
+    }
+  });
+
+  test("a flat list with Japanese keys, a plain-text file and a perspective with no items", () => {
+    const flat = parseStructured(
+      [{ テストID: "TC-1", 観点: "境界", 条件: "上限値", 操作手順: ["1. @a を押す"], 期待結果: "@b に 10" }],
+      "flat.json",
+    );
+    expect(flat.cases[0]).toMatchObject({ id: "TC-1", perspective: "境界", conditions: ["上限値"], expectedUi: ["@b に 10"] });
+    const txt = parseMarkdownDocument(
+      ["観点: 境界", "テストID: TC-1", "条件: 上限値", "操作手順:", "1. @a を押す", "期待結果: @b に 10", "", "観点: 権限"].join("\n"),
+      "cases.txt",
+    );
+    expect(strip(txt.cases)).toEqual(strip(flat.cases));
+    expect(txt.warnings).toContain('line 8: perspective "権限" has no test items');
+    expect(parseStructured({ perspectives: [{ title: "空" }] }, "x.json").warnings).toContain('.perspectives[0]: perspective "空" has no test items');
+    // Headings that only look like a test ID are not items.
+    const noise = parseMarkdownDocument("## UI-Bindings\n## E2E-1 notes only\n### ST-1 a\n- 期待結果: x\n", "n.md");
+    expect(noise.cases.map((c) => c.id)).toEqual(["ST-1"]);
+    expect(noise.warnings).toContain('line 2: "E2E-1" has no test fields under it - not read as a test item');
+  });
+
+  test("a table of test-first items needs no steps column, and a plain table keeps its hash", () => {
+    const csv = "項番,観点,条件,期待結果,要求ID\nTC-1,境界,上限値,@b に 10,FR1\nTC-2,,下限値,@b に 0,FR1\n";
+    const { cases } = parseSheets([parseCsv(csv)]);
+    expect(cases.map((c) => [c.id, c.perspective, c.conditions, c.requirements])).toEqual([
+      ["TC-1", "境界", ["上限値"], ["FR1"]],
+      ["TC-2", "境界", ["下限値"], ["FR1"]],
+    ]);
+    // Without those columns the case has no perspective / conditions / requirements keys, so its hash is unchanged.
+    const plain = parseSheets(readXlsx(SAMPLE_XLSX())).cases[0];
+    expect(Object.keys(plain)).not.toContain("perspective");
+    expect(Object.keys(plain)).not.toContain("conditions");
+    expect(Object.keys(plain)).not.toContain("requirements");
+  });
+
+  test("the command converts YAML and a Markdown document, and the gate checks them", () => {
+    const project = mkdtempSync(join(tmpdir(), "aidlc-angular-cases-tf-"));
+    try {
+      writeFileSync(join(project, "cases.yaml"), TEST_FIRST_YAML);
+      writeFileSync(join(project, "cases.md"), TEST_FIRST_MD.replaceAll("ST-0", "MD-0"));
+      writeFileSync(join(project, "bad.json"), "{ not json");
+      const out = join(project, "intents", "i1", "construction", "build-and-test");
+      const opts = { timeout: remainingOperationTimeoutMs(NATIVE_STARTUP_TIMEOUT_MS), encoding: "utf-8" as const, env: { ...process.env, AIDLC_PROJECT_DIR: project } };
+      const tool = join(PLUGIN_ROOT, "tools", "angular-cases.ts");
+      const conv = spawnSync(process.execPath, [tool, "cases.yaml", "cases.md", "--out", out], opts);
+      expect(conv.status, conv.stdout + conv.stderr).toBe(0);
+      expect(conv.stdout).toContain("4 case(s) from 2 file(s)");
+      const file = JSON.parse(readFileSync(join(out, "angular-acceptance-cases.json"), "utf-8"));
+      expect(file.sources.map((s: { file: string }) => s.file)).toEqual(["cases.yaml", "cases.md"]);
+      expect(file.casesSha256).toBe(hashCases(file.cases));
+      expect(readFileSync(join(out, "angular-acceptance-cases.md"), "utf-8")).toContain("| ST-001 |  | 入力値の境界 |");
+
+      const summary = join(out, "build-and-test-summary.md");
+      writeFileSync(summary, "# summary\n");
+      const tests = ["ST-001", "ST-010", "MD-001", "MD-010"].map((id) => ({ title: `[${id}] t`, status: "passed" }));
+      writeFileSync(join(out, "angular-acceptance-results.json"), JSON.stringify({ tests }));
+      const gate = spawnSync(process.execPath, [join(PLUGIN_ROOT, "tools", "aidlc-sensor-angular-acceptance-gate.ts"), "--output-path", summary], opts);
+      expect(JSON.parse(gate.stdout)).toMatchObject({ pass: true, cases: 4, passed: 4 });
+
+      const bad = spawnSync(process.execPath, [tool, "bad.json", "--out", "x"], opts);
+      expect(bad.status).toBe(1);
+      expect(bad.stdout).toContain("not valid JSON");
     } finally {
       rmSync(project, { recursive: true, force: true });
     }

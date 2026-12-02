@@ -22,7 +22,7 @@ your-angular-app/
 │   ├── specs/requirements.md            #   1. 要件ドキュメント（FR / AC 番号付き）
 │   ├── api/openapi.yaml                 #   2. OpenAPI 仕様（operationId 付き）
 │   ├── design/<screen>.html             #   3. デザインモックアップ HTML/CSS（data-ui-id 付き）
-│   └── tests/acceptance-cases.xlsx      #   4. 人間が書いた受け入れ試験仕様（.xlsx / .csv / .md）
+│   └── tests/acceptance-cases.md        #   4. 人間が書いた受け入れ試験仕様（.xlsx / .csv / .md / .txt / .json / .yaml）
 │
 └── aidlc/                               # AI-DLC の記録・成果物（git 管理対象）
     ├── codebase-atlas/graph/<repo>/     # `aidlc atlas-graph build` の出力（graph.json, build-info.json）
@@ -85,10 +85,12 @@ your-angular-app/
 
 ### 4. 人間が書いた受け入れ試験仕様（最終ゲート・推奨）
 
-- **形式**: `.xlsx`（Excel）、`.csv`、または Markdown テーブル（`.md`）
+- **形式**: スプレッドシートでなくても構いません。次のどれでも同じケースとして読み込まれます（複数ファイル・形の混在も可）。
+  - 表: `.xlsx`（Excel）・`.csv`・`.tsv`、Markdown の表
+  - **テストファーストの観点・条件・項目**（要求仕様を書いた直後に作るテスト設計）: 見出しと箇条書きの Markdown（`.md`）・テキスト（`.txt`）、JSON（`.json`）、YAML（`.yaml` / `.yml`）。書き方は下の「[表以外で書く](#表以外で書くテストファーストの観点条件項目)」
   - 古い `.xls` 形式は非対応です。Excel 等で `.xlsx` として保存してから配置してください。
-- **推奨配置場所**: `docs/tests/acceptance-cases.xlsx` 等（複数ファイル指定も可）
-- **自動認識される列見出し（大文字小文字・全角半角・空白は無視されます）**:
+- **推奨配置場所**: `docs/tests/acceptance-cases.md` 等（複数ファイル指定も可）
+- **自動認識される列見出し・ラベル・キー（大文字小文字・全角半角・空白は無視されます。表の列見出し、文書のラベル、JSON / YAML のキーに共通）**:
 
 | フィールド名 (`--alias` 用) | 既定で認識される日本語見出し | 既定で認識される英語見出し |
 | --- | --- | --- |
@@ -104,8 +106,12 @@ your-angular-app/
 | `expectedCss` | `期待CSS状態`, `期待CSS`, `期待スタイル` | `Expected CSS`, `Expected Style` |
 | `expectedApi` | `期待APIリクエスト`, `期待API` | `Expected API Request`, `Expected Request`, `Expected API` |
 | `notes` | `備考` | `Notes`, `Remarks` |
+| `perspective` | `観点`, `テスト観点`, `試験観点`, `確認観点` | `Perspective`, `Viewpoint`, `Test Perspective` |
+| `conditions` | `条件`, `テスト条件`, `試験条件`, `入力条件` | `Conditions`, `Condition`, `Test Conditions` |
+| `requirements` | `要件`, `要件ID`, `要求`, `要求ID`, `要求仕様ID`, `トレース` | `Requirements`, `Requirement ID` |
 
-> 最低限「`id` 列 + `steps` 列 + 既知の列をもう 1 つ以上」が見出し行にあれば自動認識されます。独自の列名を使う場合は `aidlc angular-cases` に `--alias "<見出し>=<フィールド名>"` を渡します。
+> 表は、見出し行に「`id` 列 ＋（`steps`・`expectedUi`・`conditions` のどれかの列）＋ 既知の列をもう 1 つ以上」があれば自動認識されます（テストファーストで手順がまだ無い表も読めます）。独自の名前を使う場合は `aidlc angular-cases` に `--alias "<見出し>=<フィールド名>"` を渡します。フィールド名そのもの（`expectedApi` など）もそのまま使えます。
+> 上記に加え、`title` は `項目`・`項目名`・`試験項目`・`Name`、`expectedUi` は `期待値`・`Expected` でも認識されます。
 
 - **セル内の推奨記法**（自動化しやすい書き方）:
 
@@ -118,6 +124,81 @@ your-angular-app/
 | 期待 CSS | `@<ui-id> { color: rgb(220, 38, 38) }` |
 | 期待 API リクエスト | `PUT /api/v1/network {"dhcp": false}`、または送らない場合は「送信されない」 |
 | 備考 | トレーサビリティ用の要件 ID（例: `FR1, AC1.2.1`） |
+
+#### 表以外で書く（テストファーストの観点・条件・項目）
+
+要求仕様を書いたあとにテストファーストで作った「観点 → 条件 → 項目」は、そのままの形で入力にできます。どの形でも、各項目は自分の **観点**、**条件**（観点から受け継いだもの＋ID で参照したもの）、**要求 ID** を持ったケースになり、以降のゲートは表から読んだときと同じに働きます。
+
+**Markdown / テキスト（`.md` / `.txt`）**
+
+```markdown
+## 観点: IPv4 アドレスの入力値境界
+要求ID: FR1-2, AC1.2.1
+優先度: 高
+
+### 条件
+- 管理者でログインしている        ← ID の無い条件: この観点の全項目が受け継ぐ
+- C-01: DHCP が無効               ← 「ID: 本文」は定義: 項目から ID で参照する
+- C-02: DHCP が有効
+
+### ST-001 正しいアドレスを保存できる
+- 条件: C-01                      ← 「C-01: DHCP が無効」に展開して記録
+- 手順:
+  1. @ip-address に 192.168.0.20 を入力
+  2. @save-button を押す
+- 期待結果:
+  - @status-message に「保存しました」
+- 期待APIリクエスト: PUT /api/v1/network/ipv4 {"address":"192.168.0.20"}
+
+## 観点2 画面の初期表示
+
+| テストID | 条件 | 期待結果 |
+| --- | --- | --- |
+| ST-010 | 初回起動 | @ip-address が空欄 |
+```
+
+- `観点: <名前>`・`観点1 <名前>`・`テスト観点 VP-01: <名前>`・`Perspective: <名前>` の見出しが観点を開きます。
+- テスト ID で始まる見出し（`ST-001 <タイトル>`・`[TC_01] <タイトル>`）、または `テストID: ST-001` の行が項目を開きます。テスト ID は英字で始まり、`-` か `_` と数字を含む形です（`ST-001`・`TC_01`）。下に欄が 1 つも無い見出しは項目として読みません。
+- `- 手順:`・`**期待結果**:`・`【条件】` のようなラベル付きの行（またはラベルだけの見出し）が項目の欄を始め、その下の行・箇条書きがその欄の値になります。
+- 観点の下で項目より前に書いた条件・要求 ID・優先度・前提条件は、その観点の全項目に付きます。文書の先頭に書いた要求 ID などは文書全体に付きます。
+- 文書の中の表もケース表として、その場所の観点の下で読みます。
+- 見出しを使わないテキストでは、`観点:` 行・`テストID:` 行で区切ります（項目の後で空行を挟んで `観点:` 行を書くと次の観点になります）。
+- その他の見出し（レベル 2 以下）は `category` になります。
+
+**JSON / YAML（`.json` / `.yaml` / `.yml`）**
+
+```yaml
+requirements: [FR1]
+perspectives:                       # または 観点:
+  - title: IPv4 アドレスの入力値境界
+    requirements: [FR1-2, AC1.2.1]
+    conditions:                     # または 条件:
+      - text: 管理者でログインしている          # ID 無し: 全項目が受け継ぐ
+      - { id: C-01, text: DHCP が無効 }        # ID 付き: 項目から参照する
+    items:                          # または cases / 項目 / テスト項目
+      - id: ST-001
+        title: 正しいアドレスを保存できる
+        conditions: [C-01]
+        steps: ["@ip-address に 192.168.0.20 を入力", "@save-button を押す"]
+        expected: ["@status-message に「保存しました」"]
+        expectedApi:
+          - { method: PUT, path: /api/v1/network/ipv4, body: { address: 192.168.0.20 } }
+  - 観点: 画面の初期表示
+    条件:
+      - 条件: 初回起動                # 下に項目を持つ条件: その項目すべての条件になる
+        項目:
+          - { テストID: ST-010, 期待結果: "@ip-address が空欄" }
+```
+
+- 最上位は、項目の配列・`cases` / `items` を持つオブジェクト・観点の入れ子のどれでも構いません。観点 → 条件 → 項目は何段でも入れ子にできます。
+- `cases: { ST-001: {...} }` のように ID をキーにした書き方も読めます。
+- `mockApi`・`expectedApi`・`expectedCss` はオブジェクト（`{method, path, status, body}`・`{selector, property, value}`）でも、表のセルと同じ 1 行の文字列でも書けます。
+
+**変換時の警告（テスト設計の抜けの検出）**
+
+- どの項目からも参照されない条件定義（`condition "C-02" is not used by any test item`）
+- 項目が 1 つも無い観点（`perspective "..." has no test items`）
+- 手順の無い項目（`ST-010: no steps`）: テストファーストで手順が未記入でも変換はできます。Build & Test が `## UI Bindings` から手順を起こし、期待値は書かれたとおりに使います。
 
 - **重要ルール（改ざん防止）**:
   - `@<ui-id>` は `## UI Bindings` に存在する ID と一致させてください（存在しない ID は `angular-acceptance-gate` センサーが検出します）。

@@ -18,25 +18,33 @@ fragments:
 
 ### Step 8a (angular): Human-written acceptance cases as the final gate
 
-When the team supplied acceptance test cases (a spreadsheet, a Markdown or CSV
-table, or a JSON list in the workspace; ask once where they are if the
-requirements or practices do not say), they are the acceptance criteria and the
-final gate of this stage. Do not rewrite them.
+When the team supplied acceptance test cases (a spreadsheet or CSV table, or
+the test perspectives, conditions and items written test-first from the
+requirements, as a Markdown or text document, JSON or YAML; ask once where they
+are if the requirements or practices do not say), they are the acceptance
+criteria and the final gate of this stage. Do not rewrite them.
 
 1. Convert the cases before any test is written:
    `{{INVOKE}} angular-cases <case file>... --out <record>/construction/build-and-test`
-   (`.xlsx`, `.csv` or a Markdown table; `--sheet` picks sheets, `--alias
-   "<header>=<field>"` maps a column name it does not know). It writes
+   (`.xlsx`, `.csv`, `.tsv`, `.json`, `.yaml`, `.md` or `.txt`; `--sheet`
+   picks sheets, `--alias "<header>=<field>"` maps a column name or label it
+   does not know). Every form gives the same case shape: an item keeps its
+   perspective, its conditions (inherited ones and the ones it names by id,
+   written out) and its requirement ids. It writes
    `angular-acceptance-cases.json` (the structured cases, each source file's
    SHA-256 and the hash of the cases) and a readable
-   `angular-acceptance-cases.md`. Read its warnings; a case it could not parse
-   is fixed in the source with the person, not in the JSON. For another format,
-   list the case ids yourself and record the SHA-256 of the case file
+   `angular-acceptance-cases.md`. Read its warnings: a case it could not parse,
+   a condition no item tests and a perspective with no items are settled in the
+   source with the person, not in the JSON. For any other format, list the case
+   ids yourself and record the SHA-256 of the case file
    (`cases_sha256_before`).
 2. Write one end-to-end test per case (Playwright, or the E2E runner the project
    already uses, as `{{INVOKE}} angular-env` names it; a Protractor or Cypress
    project keeps its runner), in the project's E2E folder. The test title starts with
-   `[<case id>]`. A test covers one case; a case may have several tests.
+   `[<case id>]`. A test covers one case; a case may have several tests. Set up
+   the case's `conditions` (and `preconditions`) before its steps; a test-first
+   item with no `steps` yet gets its steps from the `## UI Bindings` table,
+   stated in the test, and its expected values stay as written.
 3. Steps follow the case in order. Elements are selected only by
    `[data-ui-id="<ui-id>"]` (cases refer to them as `@<ui-id>`); the route comes
    from the `## UI Bindings` table. REST responses the case lists are mocked at
