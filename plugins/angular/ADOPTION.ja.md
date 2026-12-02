@@ -13,7 +13,7 @@ SDK のうち**それと役割が重なる実行基盤は取らず、Angular 固
 
 | SDK の要素 | 取り込み先 | 補足 |
 |---|---|---|
-| Angular の実装規約（standalone・`OnPush`・`inject()`・signals・`input()`/`output()`・`@if`/`@for`・zoneless 追従） | `memory/rules.md`・`knowledge/aidlc-developer-agent/angular-implementation-guide.md` | 「プロジェクトの Angular バージョンに従い、機能変更の中で上げない」を足した |
+| Angular の実装規約（standalone・`OnPush`・`inject()`・signals・`input()`/`output()`・`@if`/`@for`・zoneless 追従） | `memory/rules.md`・`knowledge/aidlc-developer-agent/angular-implementation-guide.md` | 「プロジェクトの Angular バージョンに従い、機能変更の中で上げない」を足した。v0.5.0 で版ごとに切り替えた（17.3 未満は NgModule・コンストラクタ注入・`@Input()`・`*ngIf` 等。判定は `aidlc angular-env`） |
 | REST は既存の API クライアント経由・型付きエラー、`operationId` ごとに 1 メソッド | 同上 | SDK 固有のクラス名（`ApiClient` 等）は「プロジェクトの API クライアントラッパー」に一般化 |
 | `data-ui-id` を唯一のセレクタにする規約 | 規約・ガイド・build-and-test の寄与 | |
 | `ui-bindings.yaml`（UI 要素 ⇄ API 操作 ⇄ 状態 ⇄ エラー処理の結合） | functional-design の寄与（`frontend-components.md` の `## UI Bindings` 節） | 独立ファイルではなく既存の成果物の節にした（後述） |

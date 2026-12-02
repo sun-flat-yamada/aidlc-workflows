@@ -4,6 +4,28 @@ How to turn a Unit's design into Angular code an agent gets right the first
 time. Applies when the workspace has an `angular.json` (or an Nx workspace with
 Angular projects). The project's own conventions win where they differ.
 
+## The project's Angular version decides the APIs
+
+Run `aidlc angular-env` first (or read the Angular environment the reverse
+engineering recorded). It says the Angular, TypeScript and Node.js versions,
+the commands to run and which APIs exist. The steps below are written for
+Angular 17.3 and later; in an older project use the left column's
+predecessor, the way the surrounding code does, and never an API the version
+lacks:
+
+| From | Use | Before that version |
+| --- | --- | --- |
+| 14.0 | `inject()` | Constructor injection |
+| 15.0 | Standalone components; routes with `loadComponent`; `provideHttpClient()` / `provideHttpClientTesting()` | Components declared in the feature's `NgModule`; `loadChildren` to that module; `HttpClientModule` / `HttpClientTestingModule` |
+| 17.0 | `signal` / `computed`; `@if`, `@for` with `track` | Component fields, RxJS (`BehaviorSubject`, the `async` pipe); `*ngIf`, `*ngFor` with `trackBy` |
+| 17.3 | `input()` / `output()` | `@Input()` / `@Output()` |
+
+Run every npm and `ng` command on the Node.js that `angular-env` names (an
+Angular 12 project needs Node 12.14+ or 14.15+, not the Node 20+ a newer
+machine has). If the `node` on PATH is outside the range, switch with the
+project's pin (`nvm use`, `fnm use`, volta) before building; never change
+code, dependencies or `NODE_OPTIONS` to get past a Node mismatch.
+
 ## Inputs and who decides what
 
 | Input | Decides |
@@ -23,7 +45,8 @@ assumption.
    contract schemas; `<resource>-api.ts` with one method per operation, built on
    the project's API client wrapper (never a feature-level `HttpClient`), so
    errors arrive as the project's typed error.
-2. **Page component.** `<feature>-page.ts`, standalone, `OnPush`, `inject()`.
+2. **Page component.** `<feature>-page.ts`, standalone, `OnPush`, `inject()`
+   (before Angular 15: declared in the feature module, constructor injection).
    - The template reproduces the mock-up's structure, texts and classes; copy
      the mock-up CSS into the component styles, keeping design tokens. Every
      `data-ui-id` of the mock-up appears exactly once.
@@ -37,8 +60,11 @@ assumption.
      its field.
    - `source` with `poll` polls while the screen is shown and stops on destroy;
      `map` turns a value into a CSS class or label.
-   - Built-in control flow (`@if`, `@for` with `track`), not `*ngIf` / `*ngFor`.
-3. **Wiring (append-only).** Add the route with `loadComponent`, and a menu
+   - Built-in control flow (`@if`, `@for` with `track`), not `*ngIf` / `*ngFor`
+     (before Angular 17: `*ngIf` / `*ngFor` with `trackBy`; before signals, the
+     state is a field or a `BehaviorSubject` read with the `async` pipe).
+3. **Wiring (append-only).** Add the route with `loadComponent` (before
+   Angular 15: `loadChildren` to the feature module), and a menu
    entry when the requirements ask for one, by appending lines.
 4. **Unit tests next to each file** (`<name>.spec.ts`).
    - API service: every operation, the request body, each error kind.
@@ -46,15 +72,22 @@ assumption.
      validation, `enabledWhen` / `visibleWhen`, polling start and stop. Query
      by `[data-ui-id="..."]`. In a zoneless app, `await fixture.whenStable()`
      after each change.
-   - HTTP through `provideHttpClient()` and `provideHttpClientTesting()`,
-     asserting with `HttpTestingController` (`expectOne`, `flush`, `verify`).
+   - HTTP through `provideHttpClient()` and `provideHttpClientTesting()`
+     (before Angular 15: `HttpClientTestingModule`), asserting with
+     `HttpTestingController` (`expectOne`, `flush`, `verify`). In a Karma +
+     Jasmine project, use Jasmine's API (`jasmine.createSpyObj`, `spyOn`),
+     not Jest's or Vitest's.
    - Replace device or platform services with small fakes in `providers`.
 
 ## Verify until green
 
-Run the project's build, lint and unit tests with coverage (for an Angular CLI
-project `ng build`, `ng lint`, `ng test --coverage`, or their `npm run`
-wrappers) after each file set. Default thresholds: statements 80, branches 70,
+Run the project's build, lint and unit tests with coverage after each file
+set, with the commands `angular-env` prints (or their `npm run` wrappers): the
+coverage flag depends on the test builder (Karma:
+`ng test --watch=false --code-coverage`; `@angular/build:unit-test`:
+`ng test --no-watch --coverage`), and Angular 12 and later have no lint
+builder unless the project added one (angular-eslint), in which case there is
+no lint step to run. Default thresholds: statements 80, branches 70,
 functions 80, lines 80.
 
 ## Never
@@ -67,6 +100,10 @@ functions 80, lines 80.
   pins the TypeScript minor, so they move together in a change of their own.
 
 ## The Angular CLI MCP server
+
+The server needs Angular CLI 20.2 or later; an older project (Angular 12, for
+example) has no such server and works from `angular-env`, this guide and its
+own code.
 
 When the project has the `angular-cli` MCP server (added by the person with
 `aidlc angular-mcp`), it runs the project's own Angular CLI on this machine,
