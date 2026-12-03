@@ -95,6 +95,7 @@ import {
 } from "../harness/fixtures.ts";
 import { engineTouchMarkerPath } from "../../core/tools/aidlc-lib.ts";
 import { shellWords } from "../harness/code-generation-states.ts";
+import { withCopyLaunchOptions } from "../harness/copy-launch.ts";
 import { appendAuditEntry } from "../../dist/claude/.claude/tools/aidlc-audit.ts";
 
 setDefaultTimeout(NATIVE_FIXTURE_SETUP_TIMEOUT_MS);
@@ -463,7 +464,7 @@ describe("t114 in-session config alias", () => {
     proj = createOrchestrationTestProject();
     const out = runNext(proj, ["--config"]).out;
     expect(out).toContain('"kind":"print"');
-    expect(out).toContain("bun .claude/tools/aidlc.ts config <section> --show --json");
+    expect(out).toContain(withCopyLaunchOptions("bun .claude/tools/aidlc.ts config <section> --show --json"));
     expect(out).toContain("explicit value flags");
     expect(out).toContain("Never invent values");
     expect(out).toContain("do NOT run `next`");
@@ -478,15 +479,15 @@ describe("t114 in-session config alias", () => {
     expect(out).toContain('"kind":"print"');
     expect(out).toContain("Configure the providers section conversationally");
     expect(out).toContain(
-      "bun .claude/tools/aidlc.ts config providers --show --json",
+      withCopyLaunchOptions("bun .claude/tools/aidlc.ts config providers --show --json"),
     );
     expect(out).toContain(
-      "bun .claude/tools/aidlc.ts config <section> <explicit value flags> --yes",
+      withCopyLaunchOptions("bun .claude/tools/aidlc.ts config <section> <explicit value flags> --yes"),
     );
     // A named section always asks, even when clean: t297 saw a clean trust
     // section end without a question.
     expect(out).toContain(
-      "ask what the human wants to change in it, offering the choices `bun .claude/tools/aidlc.ts config providers --help` lists and leaving it unchanged, even when it is already clean",
+      `ask what the human wants to change in it, offering the choices \`${withCopyLaunchOptions("bun .claude/tools/aidlc.ts config providers --help")}\` lists and leaving it unchanged, even when it is already clean`,
     );
     expect(out).not.toContain("ask which sections");
   });
@@ -749,7 +750,7 @@ describe("t114 plugin terminal routing", () => {
     seedStateFile(proj, MID_IDEATION);
     const out = runNext(proj, ["plugin", "list", "--json"]).out;
     expect(out).toContain('"kind":"print"');
-    expect(out).toContain("bun .claude/tools/aidlc.ts engine plugin list --json");
+    expect(out).toContain(withCopyLaunchOptions("bun .claude/tools/aidlc.ts engine plugin list --json"));
     expect(out).not.toContain('"kind":"run-stage"');
   });
 
@@ -757,21 +758,21 @@ describe("t114 plugin terminal routing", () => {
     proj = createOrchestrationTestProject();
     const out = runNext(proj, ["plugin", "sync"]).out;
     expect(out).toContain('"kind":"print"');
-    expect(out).toContain("bun .claude/tools/aidlc.ts engine plugin sync");
+    expect(out).toContain(withCopyLaunchOptions("bun .claude/tools/aidlc.ts engine plugin sync"));
   });
 
   test("plugin select preserves the selected names", () => {
     proj = createOrchestrationTestProject();
     const out = runNext(proj, ["plugin", "select", "aidlc,test-pro"]).out;
     expect(out).toContain('"kind":"print"');
-    expect(out).toContain("bun .claude/tools/aidlc.ts engine plugin select aidlc,test-pro");
+    expect(out).toContain(withCopyLaunchOptions("bun .claude/tools/aidlc.ts engine plugin select aidlc,test-pro"));
   });
 
   test("plugin help routes to global help", () => {
     proj = createOrchestrationTestProject();
     const out = runNext(proj, ["plugin", "help"]).out;
     expect(out).toContain('"kind":"print"');
-    expect(out).toContain("bun .claude/tools/aidlc.ts engine plugin help");
+    expect(out).toContain(withCopyLaunchOptions("bun .claude/tools/aidlc.ts engine plugin help"));
     expect(out).not.toContain('"kind":"ask"');
   });
 
@@ -1523,7 +1524,7 @@ describe("t114 Branch 9c: replies that are not new work", () => {
     { event: "STAGE_STARTED", stage: "feasibility" },
     { event: "DECISION_RECORDED", stage: "feasibility" },
   ];
-  const questionDir = () => join(proj, "aidlc", ".aidlc-sessions", "questions");
+  const questionDir = () => join(proj, "aidlc", ".aidlc-engine", "sessions", "questions");
   const storedQuestions = (): Array<{ id: string; text: string; stateSha256?: string }> =>
     existsSync(questionDir())
       ? readdirSync(questionDir()).map((name) => JSON.parse(readFileSync(join(questionDir(), name), "utf-8")))
@@ -1769,7 +1770,7 @@ describe("t114 Branch 9c: replies that are not new work", () => {
       const ask = routingAsk();
       const d = directive([reply]);
       expect(d.message).toContain(ROUTING_STEP);
-      expect(routingStepCommand(d.message, "Reshape the active work")).toStartWith(`${ask.compose_command!} --request-file aidlc/.aidlc-request-text/reshape`);
+      expect(routingStepCommand(d.message, "Reshape the active work")).toStartWith(`${ask.compose_command!} --request-file aidlc/.aidlc-engine/request-text/reshape`);
     });
   }
 
@@ -1788,7 +1789,7 @@ describe("t114 Branch 9c: replies that are not new work", () => {
     const d = directive([OTHER_ANSWER]);
     expect(d.message).toContain(ROUTING_STEP);
     const reshape = routingStepCommand(d.message, "Reshape the active work");
-    expect(reshape).toStartWith(`${ask.compose_command!} --request-file aidlc/.aidlc-request-text/reshape`);
+    expect(reshape).toStartWith(`${ask.compose_command!} --request-file aidlc/.aidlc-engine/request-text/reshape`);
     const dispatch = runWords(reshape);
     expect(dispatch.kind, JSON.stringify(dispatch).slice(0, 300)).toBe("print");
     expect(dispatch.message).toContain("RUNNING workflow");
@@ -1841,7 +1842,7 @@ describe("t114 Branch 9c: replies that are not new work", () => {
     expect(d.message).toContain(ROUTING_STEP);
     expect(d.message).not.toContain("which keeps every word of theirs");
     // Their words go to `next` in a file the step names, never on its line.
-    const file = / next --request-file (aidlc\/\.aidlc-request-text\/other[^ `]*\.txt)`/.exec(String(d.message))?.[1];
+    const file = / next --request-file (aidlc\/\.aidlc-engine\/request-text\/other[^ `]*\.txt)`/.exec(String(d.message))?.[1];
     expect(file, String(d.message)).toBeDefined();
     expect(readFileSync(join(proj, ...file!.split("/")), "utf-8")).toBe(OTHER_ANSWER);
     expect(d.message).toContain(`(their words: ${JSON.stringify(OTHER_ANSWER)})`);
@@ -1853,7 +1854,7 @@ describe("t114 Branch 9c: replies that are not new work", () => {
     const ask = routingAsk();
     const d = directive([OTHER_ANSWER]);
     expect(d.message).toContain(ROUTING_STEP);
-    const other = / next (--request-file aidlc\/\.aidlc-request-text\/other[^ `]*\.txt)`/.exec(String(d.message))?.[1];
+    const other = / next (--request-file aidlc\/\.aidlc-engine\/request-text\/other[^ `]*\.txt)`/.exec(String(d.message))?.[1];
     expect(other, String(d.message)).toBeDefined();
     // The agent reads their words as new work: the reading they get, then the routing question for them, answered
     // with separate work, which is created.
@@ -1925,8 +1926,8 @@ describe("t114 Branch 9c: replies that are not new work", () => {
         const command = routingStepCommand(d.message, label);
         if (route === "compose_command") {
           // Their reply goes to the composer in a file the command names.
-          expect(command).toBe(`${ask[route]!} --request-file aidlc/.aidlc-request-text/reshape.txt`);
-          expect(readFileSync(join(proj, "aidlc", ".aidlc-request-text", "reshape.txt"), "utf-8")).toBe(reply);
+          expect(command).toBe(`${ask[route]!} --request-file aidlc/.aidlc-engine/request-text/reshape.txt`);
+          expect(readFileSync(join(proj, "aidlc", ".aidlc-engine", "request-text", "reshape.txt"), "utf-8")).toBe(reply);
         } else expect(command).toBe(ask[route]!);
         expect(runCommand(command).ask_type).not.toBe("new-work-routing");
       });
@@ -1977,7 +1978,7 @@ describe("t114 Branch 9c: replies that are not new work", () => {
       expect(d.kind).toBe("print");
       expect(d.message).toContain(ROUTING_STEP);
       // Words about something else keep every word through `next --request-file <their words>`.
-      expect(d.message).toContain(" next --request-file aidlc/.aidlc-request-text/other");
+      expect(d.message).toContain(" next --request-file aidlc/.aidlc-engine/request-text/other");
     });
   }
 });
@@ -2026,7 +2027,7 @@ describe("t114 retired flags are consumed, not description text", () => {
   const pendingDescription = (project: string, out: string): string => {
     const id = out.match(/--request ([0-9a-f]{8})/)?.[1] ?? "";
     expect(id).toMatch(/^[0-9a-f]{8}$/);
-    const file = join(project, "aidlc", ".aidlc-sessions", "questions", `${id}.json`);
+    const file = join(project, "aidlc", ".aidlc-engine", "sessions", "questions", `${id}.json`);
     return JSON.parse(readFileSync(file, "utf-8")).text;
   };
 
@@ -2176,6 +2177,7 @@ describe("t114 retired flags are consumed, not description text", () => {
     expect(result.out).toContain("--new-intent --scope <scope>");
     expect(result.out).not.toContain("/aidlc");
     expect(result.out).not.toContain("bun .codex");
+    expect(result.out).not.toContain("bun --config=.codex");
     expect(result.out).not.toContain('"kind":"run-stage"');
   });
 

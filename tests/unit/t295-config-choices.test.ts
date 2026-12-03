@@ -16,6 +16,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { withCopyLaunchOptions } from "../harness/copy-launch.ts";
 import { REPO_ROOT } from "../harness/fixtures.ts";
 import {
   NATIVE_FIXTURE_SETUP_TIMEOUT_MS,
@@ -631,7 +632,7 @@ describe("t295 flags section", () => {
     // AI-DLC's managed .gitignore block already lists the local file. Plus the
     // gitignored record of how the switch was set, which words the line that
     // tells the person it is off.
-    const record = "aidlc/.aidlc-sessions/recorded-switches.json";
+    const record = "aidlc/.aidlc-engine/sessions/recorded-switches.json";
     expect(changedSince(before)).toEqual(["aidlc.settings.local.json", record]);
     expect(resolvedFlags(project)?.bypasses).toEqual([name]);
     // What the plan-approval guard reads on its next check.
@@ -1286,7 +1287,7 @@ describe("t295 project section", () => {
     const copy = temp("aidlc-t295-copy-completions-");
     cpSync(join(DIST, "claude"), copy, { recursive: true });
     expect(completionInstruction(copy, ".claude", "bash")).toBe(
-      'eval "$(bun .claude/tools/aidlc.ts system completions bash)"',
+      `eval "$(${withCopyLaunchOptions("bun .claude/tools/aidlc.ts system completions bash")})"`,
     );
   });
 

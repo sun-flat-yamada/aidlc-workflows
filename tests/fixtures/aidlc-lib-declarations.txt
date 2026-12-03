@@ -89,7 +89,6 @@ CONSTRUCTION_STAFFING_ASK
 CREATION_RECEIPT_FILE
 CURRENT_FINGERPRINTS
 CURRENT_SESSION_FILE
-CURRENT_STATE_VERSION
 CeremonyKey
 CeremonyPolicy
 CeremonyResolution
@@ -295,10 +294,8 @@ OpenReviewRequest
 OrchestratorVerb
 OrderedPipelineEvidenceEvent
 OwedPipelineLinks
-PENDING_PERSON_LINES_MAX_AGE_MS
 PERSONS_WORDS
 PERSON_CHECK_SWITCH_VALUES
-PERSON_LINES_SAID_MAX
 PERSON_TEXT_FIELDS
 PER_UNIT_FOR_EACH
 PHASES
@@ -317,8 +314,6 @@ PROTECTED_RESPONSE_WORDS_MAX_CHARS
 PackageJson
 PackedGitObjectLocation
 PairedReviewCompletion
-PendingPersonLine
-PendingPersonLines
 PendingReviewProgress
 PendingReviewRequestStatus
 PersonsWords
@@ -359,7 +354,6 @@ REPOSITORY_ANALYSIS_MINUTES
 REPO_BASELINE_ADDITION_FIELD
 REPO_NAME_REGEX
 REPO_SCOPE_ASK
-REQUEST_TEXT_DIR
 RESERVED_RECORD_NAMES
 RESERVED_RECORD_NAME_LIST
 RETIRED_NEXT_FLAGS
@@ -478,7 +472,6 @@ StableArtifactStat
 StageAnswerMode
 StageEntry
 StaleReviewProgress
-StateVersionClassification
 SummaryAuthorization
 SummaryConfirmationEvidence
 SummaryConfirmationStage
@@ -568,7 +561,6 @@ activeDirectiveStorageDir
 activeSummaryAuthorizationForRecordPath
 activeUnitCheckpoint
 activeWorkflowDescriptions
-addPendingPersonLines
 addReachesPassedOver
 addedStagesPassedOver
 advanceContinuationCursor
@@ -638,7 +630,6 @@ boxPicksAddANote
 candidateAttemptEventMatches
 candidateReviewCoverageProjection
 canonicalEngineCommand
-carryPendingPersonLines
 ceremonyOffList
 ceremonyPolicyValues
 changeAlreadyAccepted
@@ -662,7 +653,6 @@ claimPayloadAtTip
 claimRegistryRemote
 claimRegistryTips
 classifyRuntimeCompileCommand
-classifyStateVersion
 classifyTerminalCommand
 claudeQueuedMessageOrigin
 claudeTranscriptOrigin
@@ -776,7 +766,6 @@ discardSubagentInflight
 discoverSiblingRepos
 dispatchStep
 docsDir
-docsRoot
 documentExtractors
 documentInputRequestFilePath
 dropLegacyPoisonNamingFreshAuthority
@@ -796,7 +785,6 @@ engineAskMark
 engineAskMarkPath
 engineAskPassedOver
 engineCommandHarnessPattern
-engineDir
 engineErrorRelayLine
 engineErrorRelayMessage
 engineErrorRelayText
@@ -957,12 +945,10 @@ humanActedSinceLastAnswer
 humanAuthorityState
 humanPresenceGuardDisabled
 humanRepliedSinceGate
-humanTurnMarkerPath
 humanTurnState
 identityScopedUnitPath
 ignoredPathClaimable
 ignoredSourceClaimReason
-inertPath
 inspectArtifactPath
 inspectContinuationCursor
 installPlanApprovalLegacyOffer
@@ -1123,8 +1109,6 @@ mapOfListsField
 markEngineTouch
 markHumanTurn
 markKiroIdeLegacyPlanApprovalHost
-markPersonLineHeardThisTurn
-markPersonLinesHeard
 markProtectedQuestionReplied
 markSelectedWork
 markStageWorkLogged
@@ -1169,7 +1153,6 @@ nextStageInvocation
 nextTokenKind
 noReviewerFinishedSinceReview
 noReviewerNotice
-normalizeDriveLetter
 normalizeGenerationPath
 normalizeGitObjectId
 normalizeGuardRecoveryText
@@ -1250,8 +1233,6 @@ pausedBySelection
 pausedLine
 pausedPlugins
 pendingGuardRecoveryAsk
-pendingPersonLines
-pendingPersonLinesPath
 pendingRequestCurrency
 pendingReviewRequestStatus
 personAskedForThisLowering
@@ -1259,15 +1240,12 @@ personAskedSinceGate
 personAtOwnTerminal
 personCheckSwitchAllowed
 personCommandedSinceGateShown
-personLineHeard
-personLineHeardThisTurn
 personMayApproveOverUnfinishedReview
 personRepliedAfter
 personRepliedSinceGateShown
 personRepliedSincePresentation
 personSaidProjectType
 personSpokeSinceReviewRequest
-personTurnAndWork
 personsGateReply
 personsWordsKept
 personsWordsText
@@ -1356,7 +1334,6 @@ readListedIntents
 readNextLine
 readNextTokens
 readOrchestratorLauncherOptions
-readPendingPersonLines
 readPlanApprovalChallenge
 readPlanApprovalLegacyOffer
 readPlanApprovalLegacyRecoveryChallenge
@@ -1772,7 +1749,6 @@ transposeScopeGridForMapping
 treeGeneration
 turnEndIsOpen
 turnEndMarkerPath
-turnKeyedPersonLine
 turnMarkerStat
 turnMarkersShowConversational
 turnSinceGateShown
@@ -1814,7 +1790,6 @@ unitStepInProgress
 unitStepRedoClears
 unitTeams
 unitsBlockRepair
-unitsRepoChange
 unitsRepoChangeAcceptance
 unitsRepoChangeLine
 unitsRepoChangeQuestion
@@ -1910,7 +1885,6 @@ writeGuardAgentContext
 writeGuardStoodAside
 writeHookStatusFile
 writeIntentRegistry
-writePendingPersonLines
 writePlanApprovalChallenge
 writePlanApprovalLegacyOffer
 writePlanApprovalLegacyRecoveryChallenge

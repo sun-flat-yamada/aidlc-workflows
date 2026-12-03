@@ -75,6 +75,7 @@ import {
   seedStateFile,
 } from "../harness/fixtures.ts";
 import { setupTuiProject } from "../harness/tui-fixtures.ts";
+import { withCopyLaunchOptions } from "../harness/copy-launch.ts";
 import { HARNESS_MATRIX } from "../harness/harness-matrix.ts";
 
 setDefaultTimeout(NATIVE_MULTI_WORKTREE_CASE_TIMEOUT_MS);
@@ -290,8 +291,12 @@ function expectSameRun(actual: RunResult, expected: RunResult, label: string): v
   expect(actual.stderr.equals(expected.stderr), `${label} stderr\nactual:\n${actual.stderr}\nexpected:\n${expected.stderr}`).toBe(true);
 }
 
+// The dev run names a projected tool's launch the way the copy tree prints it, and the
+// source dispatcher's own the way the source prints it.
 function asCompiledInvocation(result: RunResult): RunResult {
-  const named = (bytes: Buffer) => Buffer.from(bytes.toString("utf-8").replaceAll("bun .claude/tools/aidlc.ts", "aidlc"));
+  const named = (bytes: Buffer) => Buffer.from(bytes.toString("utf-8")
+    .replaceAll(withCopyLaunchOptions("bun .claude/tools/aidlc.ts"), "aidlc")
+    .replaceAll("bun .claude/tools/aidlc.ts", "aidlc"));
   return { ...result, stdout: named(result.stdout), stderr: named(result.stderr) };
 }
 
@@ -1592,6 +1597,69 @@ describe("t230 version-aware startup", () => {
       expect(result.exitCode, result.stderr.toString()).toBe(0);
       expect(readFileSync(marker, "utf-8")).toBe("reserved\n");
       expect(readdirSync(join(machine, "reservations"))).toEqual([]);
+    },
+  );
+
+  // A project pinned to another release runs that release, which reads its
+  // own files where it keeps them: the dispatcher hands every route over
+  // before anything of this release could move them into aidlc/.aidlc-engine/.
+  test.skipIf(process.platform === "win32")(
+    "a pinned project's hook, command, statusline and doctor move none of its engine files",
+    () => {
+      const project = makeProject();
+      const machine = mkdtempSync(join(tmpdir(), "aidlc-t230-pinned-layout-"));
+      const version = "9.9.7";
+      const root = join(machine, "versions", version);
+      const executable = join(root, "aidlc");
+      mkdirSync(root, { recursive: true });
+      cpSync(join(REPO_ROOT, "dist-release", "claude"), join(root, "runtime", "claude"), { recursive: true });
+      const runtimeStampPath = join(root, "runtime", "claude", ".claude", "tools", "data", "aidlc-stamp.json");
+      const runtimeStamp = JSON.parse(readFileSync(runtimeStampPath, "utf-8")) as { frameworkVersion: string };
+      runtimeStamp.frameworkVersion = version;
+      writeFileSync(runtimeStampPath, `${JSON.stringify(runtimeStamp, null, 2)}\n`);
+      writeFileSync(executable, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+      writeFileSync(
+        join(root, "version.json"),
+        `${JSON.stringify({
+          schemaVersion: 1,
+          version,
+          distributions: [{ name: "claude" }],
+          assets: [{
+            name: `aidlc-${targetTriple()}`,
+            sha256: createHash("sha256").update(readFileSync(executable)).digest("hex"),
+          }],
+        }, null, 2)}\n`,
+      );
+      writeFileSync(join(project, ".aidlc-version"), `${version}\n`);
+      registerPinFixture(project, machine, version, executable);
+      const earlier = {
+        ".aidlc-clone-id": "0a1b2c3d4e5f\nhost-one\n",
+        ".aidlc-sessions/s-one.binding.json": '{"space":"default"}\n',
+        ".aidlc-unit-scope.json": '{"version":1,"unit":"u1"}\n',
+      };
+      for (const [rel, bytes] of Object.entries(earlier)) writeFileSync(join(project, "aidlc", rel), bytes);
+      // The files the fixture's shell put in the engine folder: none is added.
+      const engineFolder = join(project, "aidlc", ".aidlc-engine");
+      const listed = (): string[] => existsSync(engineFolder)
+        ? readdirSync(engineFolder, { recursive: true }).map(String)
+          .filter((rel) => statSync(join(engineFolder, rel)).isFile()).sort()
+        : [];
+      const before = listed();
+      const env = { AIDLC_INSTALL_ROOT: machine, AIDLC_BIN_DIR: join(machine, "bin") };
+      for (const [argv, input] of [
+        [["engine", "hook", "validate-state"], JSON.stringify({ session_id: "s-one" })],
+        [["engine", "status"], undefined],
+        [["engine", "statusline"], JSON.stringify({ session_id: "s-one", workspace: { current_dir: project } })],
+        // Doctor runs this release's checks in the pinned project.
+        [["doctor"], undefined],
+      ] as const) {
+        const result = viaDispatcher([...argv], project, env, input);
+        if (argv[0] !== "doctor") expect(result.exitCode, `${argv.join(" ")}: ${result.stderr.toString()}`).toBe(0);
+        expect(listed(), argv.join(" ")).toEqual(before);
+        for (const [rel, bytes] of Object.entries(earlier)) {
+          expect(readFileSync(join(project, "aidlc", rel), "utf-8"), `${argv.join(" ")}: ${rel}`).toBe(bytes);
+        }
+      }
     },
   );
 
@@ -4227,5 +4295,52 @@ describe("t230 dispatcher hook routing", () => {
       existsSync(join(seededRecordDir(targetProject), ".aidlc-engine/hooks-health", "validate-state.last")) ||
         existsSync(join(dirname(seededRecordDir(targetProject)), ".aidlc-engine/hooks-health", "validate-state.last")),
     ).toBe(true);
+  });
+});
+
+// The issue report's steps are one engine command each, `engine issue-report <step>`, named as the skill's scripts
+// are. Doctor's policy where it applies, so a report is made wherever doctor runs: a project of another release or
+// none, and the active install, never a project's pin. A step runs the skill's own script of that name from the
+// dispatcher's own tree (the compiled engine's are pinned through the built program in t-copy-launch-project-config).
+describe("t230 the issue report's steps", () => {
+  const STEPS = ["collect", "set-version", "hide", "cover", "check", "finish"];
+
+  test("each step is one route with doctor's project and install policy", () => {
+    for (const step of STEPS) {
+      const route = routePolicyFor(["engine", "issue-report", step]);
+      expect(route, step).toEqual(expect.objectContaining({
+        id: "issue-report",
+        namespace: "engine",
+        visibility: "hidden",
+        projectRequirement: "optional",
+        pinPolicy: "active",
+      }));
+      expect(launcherRouteUsesPin(["engine", "issue-report", step]), step).toBe(false);
+    }
+  });
+
+  test("each step resolves to the skill's script of that name in the dispatcher's own tree, its flags as given", () => {
+    for (const step of STEPS) {
+      const action = resolveAction(["engine", "issue-report", step, "--out", "x y", "--tool", "claude"]);
+      expect(action, step).toEqual({
+        type: "issue-report",
+        step,
+        args: ["--out", "x y", "--tool", "claude"],
+        path: join(REPO_ROOT, "core", "skills", "aidlc-issue-report", "scripts", `${step}.ts`),
+      });
+    }
+  });
+
+  test("an unknown step is refused as an unknown verb, and help, of the noun or of a step, lists the six and runs nothing", () => {
+    const project = makeProject();
+    const unknown = viaDispatcher(["engine", "issue-report", "frobnicate"], project);
+    expect(unknown.exitCode).toBe(2);
+    expect(unknown.stderr.toString("utf-8")).toContain("unknown verb 'frobnicate' for engine noun 'issue-report'");
+    for (const args of [["--help"], ["-h"], ["collect", "--help"], ["finish", "-h"]]) {
+      const help = viaDispatcher(["engine", "issue-report", ...args], project);
+      expect(help.exitCode, args.join(" ")).toBe(0);
+      expect(help.stdout.toString("utf-8"), args.join(" ")).toContain(`verbs: ${STEPS.join(", ")}`);
+    }
+    expect(existsSync(join(project, "aidlc", "diagnostics"))).toBe(false);
   });
 });
