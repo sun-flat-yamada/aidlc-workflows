@@ -19,6 +19,7 @@
 
 ### P2 入力の準備完了（Gate 0）
 
+- [ ] ⚙ `aidlc angular-openapi-check docs/device-gui/api/<device>-api.openapi.yaml` がエラー 0（たたき台の `x-review` が残っていない）
 - [ ] ⚙ `aidlc angular-device-check docs/device-gui/device/device-model.yaml` がエラー 0
 - [ ] ⚙ `aidlc angular-cases` でケースを変換でき、`--cases` を付けた `angular-device-check` で全 `SAF-*` にケースがある
 - [ ] 👁 要件のすべての安全制約が装置モデルの `SAF-*` になっている（要件には `SAF-*` の参照だけ）
@@ -26,6 +27,7 @@
 - [ ] 👁 **安全の責任者が `safety` を承認した**（名前と日付を `docs/device-gui/README.md` に）
 - [ ] 👁 デザインのすべての操作・表示・ダイアログ・バナーに `data-ui-id` があり、文言が本番のもの
 - [ ] 👁 OpenAPI のエラー（ステータスと `code`）と設定値の範囲が、装置の実際と合う
+- [ ] 👁 OpenAPI をたたき台から作ったときは、`openapi-review.md` の全項目に装置担当が答え、答えが文書に反映されている（AI が自分で答えて印を消していない。git の差分で確かめる）
 - [ ] 👁 受け入れケースはテスト担当が確定した（AI の下書きのままではない）
 - [ ] 👁 `project.md` に版・コマンド・流用する部品・禁止事項・判断 D-01〜D-05 がある
 
@@ -105,11 +107,22 @@
 
 ## 3. 困ったとき
 
-### 検査（`angular-device-check`）のエラー
+### OpenAPI の検査（`angular-openapi-check`）
+
+| エラー・警告の例 | 意味 | 直す人・場所 |
+| --- | --- | --- |
+| `still marked for review (x-review) [safety]: …` | たたき台に、人が決めることが残っている | 装置担当が `openapi-review.md` に答え、AI が反映して印を消す |
+| `no operationId: …` / `"…" is already the operationId of …` | 操作に名前が無い・重複している | OpenAPI。名前は「動詞 + 対象」 |
+| （警告）`a command with no error response: …` | 装置を変える操作に、断られたときの応答が無い | 本当に断られないなら理由を `description` に書いて警告を受け入れる（例: 非常停止）。分からなければ `x-review` |
+| （警告）``no `code` in the error body: …`` | 同じステータスの断られ方を画面で見分けられない | エラー本文に `code` を足す |
+| （警告）`the number … has no minimum and maximum: …` | 設定値の範囲が無い | 範囲を足す。分からなければ `x-review` |
+
+### 装置モデルの検査（`angular-device-check`）のエラー
 
 | エラーの例 | 意味 | 直す人・場所 |
 | --- | --- | --- |
 | `not filled in yet (template placeholder or UNKNOWN): …` | 雛形の `<...>` か、AI が残した `UNKNOWN` がある | 装置担当が装置モデルを埋める |
+| `the contract is still a draft here (x-review): …` | 装置モデルの `apiSpecs` の OpenAPI に `x-review` が残っている | 上の「OpenAPI の検査」と同じ |
 | `operationId "startRun" is not in the contract` | 装置モデルのコマンドが OpenAPI に無い | 装置モデルか OpenAPI のどちらが正しいかを人が決める |
 | ``an emergency command is allowed in every state (`any`)`` | 非常停止に状態の制限がある | 装置モデル。非常停止は `allowedIn: any` |
 | `... is allowed only in idle; gate the element with enabledWhen on device.state` | 画面の要素に状態のガードが無い | UI Bindings の `enabledWhen` |

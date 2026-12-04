@@ -121,6 +121,7 @@ git clone https://github.com/sun-flat-yamada/codebase-atlas.git
 | 2-1 | 👤 | 要件（I-01）・デザイン（I-02）・OpenAPI（I-03）・制約（I-05）を `docs/device-gui/` に置く |
 | 2-2 | 🤖 | skill `device-gui-design-ui-ids`: デザインに `data-ui-id` を付ける案を**差分で**出す（命名規則・繰り返し要素・ダイアログ） |
 | 2-3 | 👤 | ui-id の案を承認して取り込む |
+| 2-3b | 🤖 / 👤 | （OpenAPI がまだ無いとき）skill `device-gui-openapi-draft`: 人が指定した元データ（`api/sources/` のコマンド一覧・表・メモ、既存のサービス、実機の応答、デザイン）から OpenAPI の**たたき台**を作る。根拠を `x-draft-source`、決めることを `x-review` に残し、`aidlc angular-openapi-check --review` で質問の表 `api/openapi-review.md` を出す。装置担当が答え、AI が反映して印を消す（全部消えるまで繰り返す） |
 | 2-4 | 🤖 | skill `device-gui-openapi-review`: OpenAPI の不足（`operationId`・エラーのステータスと `code`・範囲・非同期の扱い）を**質問の形で**出す。実機の応答サンプル（I-07）があれば突き合わせる |
 | 2-5 | 👤 | 装置担当が OpenAPI を直す（AI に直させる場合も、装置の実際を知る人が承認する） |
 | 2-6 | 🤖 / 👤 | skill `device-gui-device-model`: 要件・OpenAPI・取扱説明書（I-09）・既存コードから装置モデル（I-04）の**下書き**を作り、分からない値を `UNKNOWN` で残す。装置担当が埋め、安全の責任者が `safety` を承認する |
@@ -129,12 +130,13 @@ git clone https://github.com/sun-flat-yamada/codebase-atlas.git
 | 2-9 | 👤 | DoR のチェックリストに日付と確認者を書き、入力をコミットする |
 
 ```bash
+aidlc angular-openapi-check docs/device-gui/api/<device>-api.openapi.yaml    # OpenAPI 単体（たたき台の x-review が残っていないか）
 aidlc angular-device-check docs/device-gui/device/device-model.yaml          # Level 1〜2
 aidlc angular-cases docs/device-gui/tests/acceptance-cases.md --out /tmp/cases-dryrun
 aidlc angular-device-check docs/device-gui/device/device-model.yaml --cases /tmp/cases-dryrun/angular-acceptance-cases.json   # Level 4: 全 SAF にケースがあるか
 ```
 
-**ゲート**: ⚙ 装置モデルの検査がエラー 0、ケースの変換が成功し全 `SAF-*` にケースがある。👁 DoR のチェックリストがすべて済み、安全の責任者の承認がある。
+**ゲート**: ⚙ OpenAPI の検査と装置モデルの検査がエラー 0（`x-review` が残っていない）、ケースの変換が成功し全 `SAF-*` にケースがある。👁 DoR のチェックリストがすべて済み、安全の責任者の承認がある。
 
 ---
 

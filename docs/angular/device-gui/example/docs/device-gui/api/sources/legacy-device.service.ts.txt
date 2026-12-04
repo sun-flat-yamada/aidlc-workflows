@@ -1,0 +1,30 @@
+// 既存の Angular アプリにある、旧画面の装置サービス（抜粋）。OpenAPI のたたき台の元データの例。
+// 拡張子を .txt にしているのは、この手順書のリポジトリでコードとして検査されないようにするため。
+@Injectable({ providedIn: 'root' })
+export class LegacyDeviceService {
+  constructor(private readonly api: ApiClient) {}
+
+  status(): Observable<LegacyStatus> {
+    return this.api.get<LegacyStatus>('/device/status');
+  }
+
+  start(): Observable<void> {
+    return this.api.post<void>('/device/run/start', {});
+  }
+
+  stop(): Observable<void> {
+    return this.api.post<void>('/device/run/stop', {});
+  }
+
+  setTemperature(value: number): Observable<LegacyStatus> {
+    return this.api.put<LegacyStatus>('/device/setpoint', { setpoint: value });
+  }
+}
+
+interface LegacyStatus {
+  state: string;          // 'idle' | 'running' | ...（一覧は書かれていない）
+  temperature: number;
+  setpoint: number;
+  doorClosed: boolean;
+  updatedAt: string;
+}

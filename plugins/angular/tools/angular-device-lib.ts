@@ -24,6 +24,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { type CheckResult, type Finding, type Operation, operationsOf, parseYaml, schemaHasPath } from "./angular-bindings-lib.ts";
+import { reviewMarks } from "./angular-openapi-lib.ts";
 
 type Obj = Record<string, unknown>;
 
@@ -395,7 +396,9 @@ export function checkDevice(input: DeviceCheckInput): DeviceCheckOutput {
     }
     try {
       const text = readFileSync(file, "utf-8");
-      for (const op of operationsOf(file.endsWith(".json") ? JSON.parse(text) : parseYaml(text), spec)) operations.set(op.operationId, op);
+      const doc = file.endsWith(".json") ? JSON.parse(text) : parseYaml(text);
+      for (const op of operationsOf(doc, spec)) operations.set(op.operationId, op);
+      for (const m of reviewMarks(doc, spec)) err(`apiSpecs: ${spec}: ${m.where}`, `the contract is still a draft here (x-review): ${m.question}`);
     } catch (e) {
       err("apiSpecs", `${spec} does not parse: ${e instanceof Error ? e.message : String(e)}`);
     }

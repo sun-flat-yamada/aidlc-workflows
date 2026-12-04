@@ -89,6 +89,7 @@ paths:
     post:
       operationId: emergencyStop
       summary: 非常停止（どの状態でも受け付ける）
+      description: 装置はどの状態でも受け付け、断らない（エラー応答は無い）。届かなかったときは GUI が通信の失敗として扱う。
       responses:
         "202": { $ref: "#/components/responses/Accepted" }
   /alarms:

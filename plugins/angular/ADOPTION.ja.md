@@ -28,6 +28,7 @@ SDK のうち**それと役割が重なる実行基盤は取らず、Angular 固
 | （SDK には無いが追加）Angular CLI の MCP サーバー（`ng mcp`） | コマンド `aidlc angular-mcp`・reverse-engineering と code-generation の寄与・developer の knowledge・doctor | 後述「Angular CLI MCP サーバー」 |
 | 反復の上限（最大 N 回） | build-and-test の寄与（同じケースが 3 回直らなければ人に戻す） | ループを回す道具ではなく「止めて人に渡す」規律として取り込んだ |
 | （SDK には無いが追加。v0.6.0）装置制御 GUI の装置モデル（状態・コマンド・安全制約 `SAF-*`・エラー表・`timing`） | コマンド `aidlc angular-device-check`・functional-design の寄与・手順書 `docs/angular/device-gui/` | 装置の状態と安全制約を、OpenAPI・UI Bindings・受け入れケースまで機械でたどれるようにした。skills・依頼文・雛形はプラグインではなく手順書のキット（対象リポジトリへ `install.sh` で置く）にした |
+| （SDK には無いが追加。v0.7.0）元データから OpenAPI のたたき台を作る（根拠 `x-draft-source`・人が決めること `x-review`） | コマンド `aidlc angular-openapi-check`・手順書のキットの skill `device-gui-openapi-draft` | たたき台が確定扱いされないよう、`x-review` が残っている間は OpenAPI の検査と装置モデルの検査をエラーにした |
 
 ## 取り込まなかったもの
 

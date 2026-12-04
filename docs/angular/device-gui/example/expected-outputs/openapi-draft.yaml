@@ -1,0 +1,236 @@
+# OpenAPI のたたき台（skill device-gui-openapi-draft の出力の見本）
+#
+# 元データ: docs/device-gui/api/sources/（コマンド一覧のメモ・既存の Angular サービス）、
+#           docs/device-gui/api/examples/（実機の応答）、docs/device-gui/design/dashboard.html、要件 REQ-DASH。
+# x-draft-source は根拠、x-review は人が決めること。人が答えて文書を直し、x-review を消す。
+# 全部消えると aidlc angular-openapi-check が通り、I-03 の入力として扱える（確定版は docs/device-gui/api/device-api.openapi.yaml）。
+openapi: 3.0.3
+info:
+  title: Sample Process Unit API
+  version: "未確定"
+  description: |
+    サンプル装置（恒温処理ユニット）の REST API のたたき台。
+    コマンドは受け付けた時点で返り、装置状態の変化は GET /device/status で確かめる（コマンド一覧 #3 のメモ）。
+  x-review:
+    question: API の版（info.version）は何か
+    owner: 装置担当
+servers:
+  - url: /api/v1
+    x-draft-source: "sources/command-list.md（冒頭「ベースパスは /api/v1」）"
+paths:
+  /device/status:
+    get:
+      operationId: getDeviceStatus
+      summary: 装置の現在状態
+      x-draft-source: "sources/command-list.md #1、sources/legacy-device.service.ts.txt status()、examples/getDeviceStatus-200.json"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeviceStatus" }
+        "503":
+          description: 装置が応答できない
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiError" }
+  /device/setpoint:
+    put:
+      operationId: putSetpoint
+      summary: 温度設定値を変える
+      x-draft-source: "sources/command-list.md #2、sources/legacy-device.service.ts.txt setTemperature()"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SetpointRequest" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeviceStatus" }
+        "400":
+          description: 範囲外
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiError" }
+          x-review:
+            question: 範囲外（400）のとき、どの項目が悪いかを本文で返すか（返すなら形。例 fieldErrors）
+            owner: 装置担当
+        "409":
+          description: 今の状態では変えられない
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiError" }
+          x-review:
+            question: メモに「運転中は変えられない？」とある。設定温度を変えられる装置状態はどれか。変えられないときに 409 を返すか
+            options: [運転中も変えられる（409 は返さない）, 運転中は 409 STATE_CONFLICT]
+            safety: true
+            owner: 装置担当
+  /device/run/start:
+    post:
+      operationId: startRun
+      summary: 運転を開始する
+      x-draft-source: "sources/command-list.md #3、sources/legacy-device.service.ts.txt start()、examples/startRun-409.json"
+      responses:
+        "202": { $ref: "#/components/responses/Accepted" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /device/run/pause:
+    post:
+      operationId: pauseRun
+      summary: 運転を一時停止する
+      x-draft-source: "sources/command-list.md #4"
+      responses:
+        "202": { $ref: "#/components/responses/Accepted" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /device/run/resume:
+    post:
+      operationId: resumeRun
+      summary: 一時停止から再開する
+      x-draft-source: "sources/command-list.md #5"
+      responses:
+        "202": { $ref: "#/components/responses/Accepted" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /device/run/stop:
+    post:
+      operationId: stopRun
+      summary: 運転を停止する
+      x-draft-source: "sources/command-list.md #6、sources/legacy-device.service.ts.txt stop()"
+      responses:
+        "202": { $ref: "#/components/responses/Accepted" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /device/emergency-stop:
+    post:
+      operationId: emergencyStop
+      summary: 非常停止
+      x-draft-source: "sources/command-list.md #7"
+      responses:
+        "202": { $ref: "#/components/responses/Accepted" }
+      x-review:
+        question: 非常停止が断られる・失敗する応答はあるか（メモの「断られるとき」が空欄）。どの装置状態でも受け付けるか
+        options: [どの状態でも 202 だけ, 失敗の応答がある（ステータスと code を教えてほしい）]
+        safety: true
+        owner: 装置担当
+  /alarms:
+    get:
+      operationId: listAlarms
+      summary: 発生中の警報
+      x-draft-source: "sources/command-list.md #8、examples/listAlarms-200.json"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AlarmList" }
+  /alarms/ack:
+    post:
+      operationId: ackAlarms
+      summary: 警報を確認済みにする
+      x-draft-source: "sources/command-list.md #9"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AckRequest" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AlarmList" }
+      x-review:
+        question: 警報の確認が断られる応答（存在しない ID、処理中など）はあるか
+        owner: 装置担当
+components:
+  responses:
+    Accepted:
+      description: 受け付けた（状態の変化は GET /device/status で確かめる）。本文の有無と形は未確定
+      x-draft-source: "sources/command-list.md #3〜#7（「すぐ返る」）、sources/legacy-device.service.ts.txt start()（本文を読まない）"
+      x-review:
+        question: 受け付けたときのステータスと本文は何か（メモは「すぐ返る」だけ。旧サービスは本文を読んでいない）
+        options: ["202 と { accepted, state }", "200 で本文なし"]
+        owner: 装置担当
+    Conflict:
+      description: 今の装置状態またはインターロックで受け付けない（code で区別する）
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ApiError" }
+    Busy:
+      description: 装置が処理中で応答できない（どの操作が返すかは未確定のため、まだどの操作にも付けていない）
+      x-draft-source: "sources/command-list.md の注記（「処理中は 503 を返すことがある？」）"
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ApiError" }
+      x-review:
+        question: 処理中に 503 を返すのはどのコマンドか（メモでは「全部のコマンドかは不明」）。そのときの code は何か
+        owner: 装置担当
+  schemas:
+    DeviceState:
+      type: string
+      enum: [idle, running]
+      x-draft-source: "examples/getDeviceStatus-200.json、sources/legacy-device.service.ts.txt LegacyStatus、design/dashboard.html の状態表示"
+      x-review:
+        question: 装置状態の一覧。元データに出てくるのは idle・running だけ。デザインには準備中・一時停止・停止中・異常・保守の表示がある
+        safety: true
+        owner: 装置担当
+    DeviceStatus:
+      type: object
+      required: [state, temperature, setpoint, doorClosed, updatedAt]
+      x-draft-source: "sources/legacy-device.service.ts.txt LegacyStatus、examples/getDeviceStatus-200.json"
+      properties:
+        state: { $ref: "#/components/schemas/DeviceState" }
+        temperature: { type: number, description: 槽内温度（℃。応答の例は小数 1 桁） }
+        setpoint: { type: number, description: 設定温度（℃） }
+        doorClosed: { type: boolean }
+        updatedAt: { type: string, format: date-time }
+    SetpointRequest:
+      type: object
+      required: [setpoint]
+      x-draft-source: "sources/command-list.md #2（整数、20〜80、刻み 1 ℃）"
+      properties:
+        setpoint: { type: integer, minimum: 20, maximum: 80, multipleOf: 1 }
+    Alarm:
+      type: object
+      required: [id, code, severity, message, raisedAt, acknowledged]
+      x-draft-source: "examples/listAlarms-200.json"
+      properties:
+        id: { type: string }
+        code: { type: string }
+        severity:
+          type: string
+          enum: [warning]
+          x-review:
+            question: 重さ（severity）の値の一覧。応答の例には warning しか無い
+            owner: 装置担当
+        message: { type: string }
+        raisedAt: { type: string, format: date-time }
+        acknowledged: { type: boolean }
+    AlarmList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Alarm" }
+    AckRequest:
+      type: object
+      required: [ids]
+      x-draft-source: "sources/command-list.md #9"
+      properties:
+        ids:
+          type: array
+          items: { type: string }
+    ApiError:
+      type: object
+      required: [code, message]
+      x-draft-source: "examples/startRun-409.json"
+      properties:
+        code:
+          type: string
+          description: INTERLOCK_DOOR_OPEN（扉が開いている）ほか
+          x-review:
+            question: code の値の一覧。分かっているのは INTERLOCK_DOOR_OPEN だけ。今の装置状態で受け付けないとき（状態の不一致）・範囲外・処理中の code は何か
+            safety: true
+            owner: 装置担当
+        message: { type: string }
