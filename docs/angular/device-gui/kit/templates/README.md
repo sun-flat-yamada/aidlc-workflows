@@ -16,6 +16,7 @@
 | I-07 | 実機の応答サンプル（任意） | `api/examples/*.json` | <装置担当> |  | 未着手 |
 | I-08 | プロジェクト規約 | `aidlc/spaces/<space>/memory/project.md`（下書き `project-memory.md`） | <開発リーダー> |  | 未着手 |
 | I-09 | 装置のドメイン知識 | `aidlc/spaces/<space>/knowledge/device/` | <装置担当> |  | 未着手 |
+| I-10 | 画面と API の対応表 | `bindings/<screen>.ui-bindings.yaml`（たたき台は AI。`design/<screen>.ui-ids.yaml` は ID の手がかり） | <装置担当> / 承認 <安全の責任者> |  | 未着手 |
 
 ## 準備完了（Definition of Ready）の記録
 
@@ -28,7 +29,9 @@
 | 5 | I-05 制約が表で書かれている |  |  |
 | 6 | I-06 `aidlc angular-cases` で変換でき、警告を判断した。すべての `SAF-*` に項目がある |  |  |
 | 7 | I-08 `project.md` に版・コマンド・共通部品・禁止事項・判断 D-01〜D-05 がある |  |  |
-| 8 | 入力の版を上の表に記録した |  |  |
+| 8 | I-10 `aidlc angular-bindings-check bindings/*.ui-bindings.yaml --coverage` がエラー 0（`x-review` が残っていない）。安全の責任者が確認ダイアログと状態条件を確かめた |  |  |
+| 9 | `bash docs/device-gui/ci/device-gui-checks.sh` がエラー 0（P6 の前は `DEVICE_GUI_SPECS=` で） |  |  |
+| 10 | 入力の版を上の表に記録した |  |  |
 
 ## 変更の記録
 

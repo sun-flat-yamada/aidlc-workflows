@@ -1,7 +1,7 @@
 {
   "name": "angular",
-  "version": "0.8.0",
-  "description": "Angular front-end pack: Angular implementation rules, a UI Bindings table (element to operation to state) checked against the contract, mock-ups and templates, a change impact map, the build-lint-unit loop, human-written acceptance cases (spreadsheets, or test-first perspectives, conditions and items in Markdown, text, JSON or YAML) as the final gate, an OpenAPI draft check, a device-model check that traces device states, commands and safety rules to the screen and the acceptance cases, advisory gate sensors, and the local Angular CLI MCP server.",
+  "version": "0.9.0",
+  "description": "Angular front-end pack: Angular implementation rules, a UI Bindings table (element to operation to state) checked against the contract, mock-ups and templates with two-way coverage, data-ui-id attachment and re-attachment for mock-ups, test perspectives generated from the bindings, a change impact map, the build-lint-unit loop, human-written acceptance cases (spreadsheets, or test-first perspectives, conditions and items in Markdown, text, JSON or YAML) as the final gate, an OpenAPI draft check, a device-model check that traces device states, commands and safety rules to the screen and the acceptance cases, advisory gate sensors, and the local Angular CLI MCP server.",
   "author": {
     "name": "sun-flat-yamada"
   },
@@ -32,7 +32,7 @@
       },
       "angular-bindings-check": {
         "script": "tools/angular-bindings-check.ts",
-        "description": "Check a UI Bindings table against the contract and the mock-ups, and print its matrix"
+        "description": "Check UI Bindings tables against the contract and the mock-ups; --coverage, --review, --matrix"
       },
       "angular-device-check": {
         "script": "tools/angular-device-check.ts",
@@ -49,6 +49,14 @@
       "angular-as-is-scan": {
         "script": "tools/angular-as-is-scan.ts",
         "description": "List routes, dialogs, unused components and direct HTTP calls, and check the P1 records name them"
+      },
+      "angular-ui-ids": {
+        "script": "tools/angular-ui-ids.ts",
+        "description": "List, attach or re-attach the data-ui-id attributes of a design HTML (adds attributes only)"
+      },
+      "angular-binding-tests": {
+        "script": "tools/angular-binding-tests.ts",
+        "description": "Write the test perspectives a UI Bindings table promises and check them against the cases and specs"
       }
     }
   }

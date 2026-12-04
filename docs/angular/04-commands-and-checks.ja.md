@@ -34,18 +34,65 @@ aidlc angular-mcp --bridge [--node <node の実行ファイル>] [--cli <x.y.z>]
 
 ### `aidlc angular-bindings-check`
 
-`frontend-components.md` の `## UI Bindings` YAML ブロック（または単体の `bindings.yaml`）を検証します。ゲートで動く `angular-ui-bindings` センサーと同じ検査を手動で実行できます。
+`frontend-components.md` の `## UI Bindings` YAML ブロック（または単体の `*.ui-bindings.yaml`）を検証します。ゲートで動く `angular-ui-bindings` センサーと同じ検査を手動で実行できます。
+ブロックが `bindingsFile: <path>` の 1 行だけなら、その単体ファイルを読みます（表を 2 か所に書かないため。書き方は [装置制御 GUI の手順書 02 §10](device-gui/02-inputs.ja.md#ui-bindings-file)）。
 
 ```bash
-aidlc angular-bindings-check <frontend-components.md|bindings.yaml> [--matrix <out.md>] [--json]
+aidlc angular-bindings-check <frontend-components.md|bindings.yaml>... [--coverage] [--review <out.md>] [--matrix <out.md>] [--json]
 ```
 
 | オプション | 内容 |
 | --- | --- |
+| `--coverage` | 渡したすべての表を合わせて、OpenAPI の操作のうちどの画面要素も呼ばず `unbound:`（理由つき）にも無いものをエラーにする |
+| `--review <out.md>` | 残っている `x-review` を、人が答える表（安全に関わるものが先頭、根拠の `x-draft-source` 付き）で書き出す |
 | `--matrix <out.md>` | UI 要素 ⇄ API 操作 ⇄ 状態の結合マトリクスを Markdown で出力 |
 | `--json` | 検証結果（`pass`, `findings`, `warnings`, `checked`, `not_checked`）を JSON 出力 |
 
+- エラー（主なもの）: 契約に無い `operationId`、デザインに無い `ui-id`、デザインにあって表に無い `data-ui-id`、**押せるのに `data-ui-id` も `data-ui-ignore` も無い要素**、**`on` の無いボタン**、`static` に入れた押せる要素、**`x-review` が残っている**、`unbound:` の操作が契約に無いか実際に呼ばれている
 - 終了コード: `0` = エラーなし / `1` = エラーあり（または `## UI Bindings` ブロックなし） / `2` = 引数エラー
+
+### `aidlc angular-ui-ids`
+
+デザイナーの静的 HTML に `data-ui-id` を付け、差し替えられた HTML に付け直します。開始タグに属性を差し込むだけで、文言・構造・クラス・改行は変えません。
+使い方は [装置制御 GUI の手順書のキットの skill `device-gui-design-ui-ids`](device-gui/kit/skills/device-gui-design-ui-ids/SKILL.md) にあります。
+
+```bash
+aidlc angular-ui-ids <design.html> [--list] [--apply <map.yaml>] [--assign <n>=<ui-id>]... [--ignore <n>=<reason>]... [--write | --out <file>] [--record <map.yaml>] [--json]
+```
+
+| オプション | 内容 |
+| --- | --- |
+| （なし） | ID の一覧と、押せるのに ID の無い要素（番号付きのエラー）、重複・形の誤りを出す |
+| `--list` | 全要素に番号を付けて出す（表示要素を選ぶため） |
+| `--assign <n>=<ui-id>` | 番号 `n` の要素に `data-ui-id` を付ける（複数指定可） |
+| `--ignore <n>=<reason>` | 画面の一部でない押せる要素に `data-ui-ignore` を付ける |
+| `--apply <map.yaml>` | 記録から付け直す。手がかり（タグ・文言・クラス・属性・親・順番）の一致度で選び、曖昧・見つからない・別の ID と重なったものは付けずに報告する |
+| `--write` / `--out <file>` | 書き込む（無ければ案を出すだけ） |
+| `--record <map.yaml>` | 各 ID の手がかりを記録する（書き込む変更が残っているとエラー） |
+| `--json` | 結果を JSON 出力 |
+
+- 終了コード: `0` = 押せる要素がすべて ID か `data-ui-ignore` を持ち、重複も曖昧さも無い / `1` = 問題あり / `2` = 引数エラー
+
+### `aidlc angular-binding-tests`
+
+対応表が約束する振る舞いを、テストの観点 `BT-<ui-id>-<観点>` として書き出し、受け入れケースと spec に突き合わせます。
+
+```bash
+aidlc angular-binding-tests <bindings.yaml|frontend-components.md>... [--model <device-model.yaml>] [--cases <angular-acceptance-cases.json>] [--specs <dir|file>]... [--out <dir>] [--json]
+```
+
+| オプション | 内容 |
+| --- | --- |
+| `--model <file>` | 装置モデルから、押せない装置状態ごと（`not-in-<状態>`）・インターロック・エラーの種類ごとの観点を足し、安全制約を添える |
+| `--cases <json>` | `angular-cases` が出した JSON と突き合わせ、ケースで確かめる観点に印を付ける |
+| `--specs <dir または file>` | 動くテストの題名（`it(`・`test(`・`describe(` の行）に BT の ID がある観点を、確かめたものとして数える（複数指定可）。`xit`・`.skip`・`.todo`・コメントの中の ID は数えない |
+| `--out <dir>` | `binding-tests.md` と `binding-tests.json` を書く |
+| `--json` | 観点と結果を JSON 出力 |
+
+- 「どの状態でも押せる」（非常停止の `always`）は、1 つのケースでは確かめきれないので、ケースでは数えず spec だけで数える
+- 観点: `sends`・`confirm-cancel`・`not-in-<状態>`・`needs-<項目>`・`stale`・`sending`・`error-<種類>`・`shows`・`visible`・`invalid`・`always`（非常停止）
+- `--specs` を付けたとき: 安全制約に関わる観点をケースも spec も確かめていなければエラー、そのほかの観点は警告、表に無い BT の ID は警告
+- 終了コード: `0` = エラーなし / `1` = エラーあり / `2` = 引数エラー
 
 ### `aidlc angular-cases`
 
@@ -104,6 +151,7 @@ aidlc angular-device-check <device-model.yaml> [--bindings <frontend-components.
 | `--json` | 検査結果を JSON 出力 |
 
 - 検査の段階: 装置モデル自体 → OpenAPI（モデルの `apiSpecs`。複数の文書で同じ `operationId` はエラー）→ UI Bindings → 受け入れケース。渡したものまで検査し、`checked` に出します。
+- UI Bindings を渡したとき、どの画面要素も呼ばないコマンド（装置モデルに `ui: none` と理由が無いもの）と、表に残っている `x-review` はエラーです。
 - 終了コード: `0` = エラーなし / `1` = エラーあり / `2` = 引数エラー
 
 ### `aidlc angular-boundary-check`
@@ -176,7 +224,7 @@ aidlc atlas-graph check [--repo <repo>] [--codekb <folder>] [--json]
 | --- | --- | --- | --- |
 | `atlas-citations` | `codebase-atlas` | `reverse-engineering`（codekb 各成果物） | 記載されたすべての `path:line` がリポジトリ内に実在するファイル・行番号であるか検証。根拠引用が 0 件の成果物は警告 |
 | `atlas-coverage` | `codebase-atlas` | `reverse-engineering`（`component-inventory.md`） | `graphify` が数えた全ソースファイル（AI-DLC 自身のファイルを除く）がいずれかの `**Paths**:` または `## Outside Components` に含まれるか検証。グラフ未作成時は `not_checked` で通過 |
-| `angular-ui-bindings` | `angular` | `functional-design`（`frontend-components.md`）<br>`code-generation`（`code-summary.md`） | Functional Design で Level 1〜3（表の整合・OpenAPI・モックアップ `data-ui-id`・要件 ID）を検証。Code Generation でさらに Level 4（生成テンプレート内の `data-ui-id` / `uiId`）を照合 |
+| `angular-ui-bindings` | `angular` | `functional-design`（`frontend-components.md`。`bindingsFile:` の指す先も）<br>`code-generation`（`code-summary.md`） | Functional Design で Level 1〜3（表の整合・OpenAPI・モックアップ `data-ui-id`（押せるのに ID の無い要素も）・要件 ID・`x-review` の残り）を検証。Code Generation でさらに Level 4（生成テンプレート内の `data-ui-id` / `uiId`）を照合 |
 | `angular-test-integrity` | `angular` | `code-generation`（`code-summary.md`）<br>`build-and-test`（`build-and-test-summary.md`） | プロジェクト内の `*.spec.ts` / `*.test.ts` から `.skip`, `.only`, `xit`, `fit`, `test.fixme`, `waitForTimeout`, `force: true` と、失敗しようのない確かめ（`catch` で投げ直さない `try` の中・`.catch(` 付き・`if (false)` の下・`return` の後・確かめの無いテスト）を検出し該当行を報告。行内の `angular-test-integrity: allow` では指摘は消えない（人がゲートで判断） |
 | `angular-acceptance-gate` | `angular` | `build-and-test`（`build-and-test-summary.md`） | `angular-acceptance-results.json`（および `angular-acceptance-cases.json`）を読み、全ケースに合格テスト `[<case id>]` があること、skip 0 件、未知ケース ID 0 件、元ファイルと変換 JSON の SHA-256 不変、全 `@<ui-id>` が UI Bindings に存在することを検証。`report` に Playwright の JSON レポートを指せば合否はそこから読み、合格ケースの全期待（UI・CSS・API）に実行中の注記 `aidlc-verified` があるかも突き合わせる（無ければ「自己申告」と指摘） |
 
@@ -192,6 +240,9 @@ aidlc atlas-graph check [--repo <repo>] [--codekb <folder>] [--json]
 | `aidlc angular-cases` で `.xls` ファイルがエラーになる | 旧バイナリ Excel 形式（`.xls`）は非対応 | Excel / LibreOffice 等で `.xlsx` 形式で保存し直してから実行する |
 | `aidlc angular-cases` で `No case found` になる | 表では見出し行に「ID 列 ＋（手順・期待結果・条件のいずれかの列）＋ 既知の列もう 1 つ」が無い。文書では項目がテスト ID（`ST-001` のように英字で始まり、`-` か `_` と数字を含む）で始まっていない | 列見出し・ラベルを [02. 入力物](02-inputs.ja.md#human-acceptance-spec) の既定名に合わせるか、`--alias "<見出し>=<field>"` を指定する |
 | `angular-ui-bindings` で `data-ui-id` 不一致エラーが出る | モックアップ HTML、UI Bindings 表、生成テンプレートのいずれかで ID が抜けている／余分にある | 装飾用の要素なら `## UI Bindings` の `static:` に追加、操作・検証対象なら `elements:` とテンプレート双方に同じ `data-ui-id` を揃える |
+| `can be pressed or typed into but has no data-ui-id` | デザイン HTML の押せる要素に ID が無い（デザイナーの HTML には付いていないのがふつう） | `aidlc angular-ui-ids <html> --assign <n>=<ui-id> --write --record <map>` で付ける。画面の一部でない要素は `--ignore <n>=<理由>`。差し替えた HTML には `--apply <map>` |
+| `still marked for review (x-review)` | 対応表がまだたたき台 | `--review <out.md>` の表に人が答え、反映した項目の `x-review` だけを消す |
+| `is called by no screen element; bind it, or list it under unbound:` | `--coverage` で、OpenAPI の操作をどの画面も呼んでいない | 画面に要るなら対応表に足す。要らないなら `unbound: { <operationId>: "<理由>" }` |
 | `angular-acceptance-gate` でハッシュ不一致が出る | 変換後に元の試験仕様ファイルや `angular-acceptance-cases.json` が編集された | AI がテストを通すために書き換えていないか確認する。人間が意図して仕様を更新した場合は `aidlc angular-cases` を再実行してテストをやり直す |
 | `build-and-test` で同じケースが 3 回失敗して止まった | 無限ループ防止の上限に到達した | AI が提示した失敗分類（B / D / A / R / T / E）を確認し、仕様の曖昧さ・環境問題・モック条件を人間が判断して指示を出す |
 | `reverse-engineering` で `graphify` 未導入の 1 行メッセージが出る | ローカルに `graphify` が入っていない（任意機能） | 網羅検算を使いたい場合のみ `uv tool install git+https://github.com/sun-flat-yamada/graphify@14f35e381cab8d0ae10824a336114a907c288146` を導入する。不要ならそのまま進めてよい |

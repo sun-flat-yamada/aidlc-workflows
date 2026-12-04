@@ -101,8 +101,14 @@ cat <<'NEXT'
 Next:
   1. Copy docs/device-gui/project-memory.md into aidlc/spaces/<space>/memory/project.md and fill it in.
   2. Fill the inputs under docs/device-gui/ (see docs/device-gui/README.md). With no OpenAPI yet, put the
-     source data under docs/device-gui/api/sources/ and use the skill device-gui-openapi-draft. Then run:
+     source data under docs/device-gui/api/sources/ and use the skill device-gui-openapi-draft. Give the design
+     HTML its data-ui-id with the skill device-gui-design-ui-ids, and draft the screen-to-API binding file
+     (docs/device-gui/bindings/<screen>.ui-bindings.yaml) with the skill device-gui-bindings-draft. Then run:
        aidlc angular-openapi-check docs/device-gui/api/<device>-api.openapi.yaml
+       aidlc angular-ui-ids docs/device-gui/design/<screen>.html
+       aidlc angular-bindings-check docs/device-gui/bindings/*.ui-bindings.yaml --coverage
        aidlc angular-device-check docs/device-gui/device/device-model.yaml
-  3. Start with docs/device-gui/prompts/P0-setup.md.
+  3. Run every check as CI will: DEVICE_GUI_SPECS= bash docs/device-gui/ci/device-gui-checks.sh
+     (copy docs/device-gui/ci/device-gui-checks.yml to .github/workflows/ for GitHub Actions).
+  4. Start with docs/device-gui/prompts/P0-setup.md.
 NEXT

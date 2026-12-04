@@ -29,6 +29,13 @@
 - [ ] 👁 OpenAPI のエラー（ステータスと `code`）と設定値の範囲が、装置の実際と合う
 - [ ] 👁 OpenAPI をたたき台から作ったときは、`openapi-review.md` の全項目に装置担当が答え、答えが文書に反映されている（AI が自分で答えて印を消していない。git の差分で確かめる）
 - [ ] 👁 受け入れケースはテスト担当が確定した（AI の下書きのままではない）
+- [ ] ⚙ `aidlc angular-ui-ids docs/device-gui/design/<screen>.html` がエラー 0（押せる要素に ID か `data-ui-ignore`）。記録 `design/<screen>.ui-ids.yaml` がある
+- [ ] ⚙ `aidlc angular-bindings-check docs/device-gui/bindings/*.ui-bindings.yaml --coverage` がエラー 0（双方向の網羅。`x-review` が残っていない）
+- [ ] ⚙ `aidlc angular-device-check <model> --bindings docs/device-gui/bindings/<screen>.ui-bindings.yaml` がエラー 0
+- [ ] 👁 対応表をたたき台から作ったときは、`bindings-review.md` の全項目に担当が答え、答えが表に反映されている（AI が自分で答えて印を消していない）
+- [ ] 👁 **安全の責任者が `binding-matrix.md` で、確認ダイアログ・状態条件・非常停止の扱いを確かめた**
+- [ ] 👁 `data-ui-ignore` を付けた要素が、本当に画面の一部でない（理由に同意できる）
+- [ ] ⚙ `DEVICE_GUI_SPECS= bash docs/device-gui/ci/device-gui-checks.sh` がエラー 0
 - [ ] 👁 `project.md` に版・コマンド・流用する部品・禁止事項・判断 D-01〜D-05 がある
 
 ### P3 要件・P4 契約
@@ -40,6 +47,7 @@
 ### P5 機能設計（最も重要）
 
 - [ ] ⚙ `angular-bindings-check` と `angular-device-check --bindings` がエラー 0。警告は直したか、`Assumptions` に理由がある
+- [ ] ⚙ `frontend-components.md` の `## UI Bindings` が I-10 の対応表を `bindingsFile:` で指している（表を写していない）。`git diff` で対応表が AI に変えられていない
 - [ ] 👁 各コマンドの `enabledWhen` が `allowedIn` と安全制約の意味どおり（形だけ `device.state` を読んでいない）
 - [ ] 👁 非常停止に `enabledWhen`・`confirm`・`transition: sending` が無い
 - [ ] 👁 確認必須のコマンドは、ダイアログの「実行」（`confirms`）からだけ送られ、「キャンセル」（`cancels`）は何も送らない
@@ -57,6 +65,7 @@
 - [ ] 👁 「送信されない」が、要求の記録に無いことで確かめられている
 - [ ] 👁 時間は `page.clock` で進めている（`waitForTimeout` が無い）
 - [ ] 👁 全件が「要素が無い」で失敗している（テスト自身の誤りで落ちていない）
+- [ ] 👁 `binding-tests.md`（`aidlc angular-binding-tests`）で、受け入れケースが覆わない安全の観点を見た。E2E にする観点は 1 観点 1 テスト・題名が `BT-…`
 
 ### P7 コード生成
 
@@ -72,6 +81,8 @@
 - [ ] ⚙ `ng build`・lint・`ng test`（カバレッジ 80/70/80/80）が緑。`angular-test-integrity` と `angular-ui-bindings`（Level 4）の指摘 0
 - [ ] ⚙ `aidlc angular-boundary-check --base <P7 を始める前のコミット>` がエラー 0（Reuse のファイルの変更が無い。Append-only のファイルは追加行だけ。依存の定義の変更は警告）
 - [ ] ⚙ 差分に `standalone:`・`inject(`・`signal(`・`@if (`・`input(`・`provideHttpClient` が無い
+- [ ] ⚙ `aidlc angular-binding-tests … --specs src --specs <acceptance>` がエラー 0（安全の観点がすべてケースかスペックにある）。警告（もう無い観点を名乗るテスト）が 0
+- [ ] ⚙ `bash docs/device-gui/ci/device-gui-checks.sh` がエラー 0
 - [ ] 👁 skill `device-gui-review`（別のコンテキスト）の重大・高の指摘が 0、または片付いた
 - [ ] 👁 下の「安全に関わるコードの読み方」を通した
 
@@ -117,6 +128,29 @@
 | （警告）``no `code` in the error body: …`` | 同じステータスの断られ方を画面で見分けられない | エラー本文に `code` を足す |
 | （警告）`the number … has no minimum and maximum: …` | 設定値の範囲が無い | 範囲を足す。分からなければ `x-review` |
 
+### デザインの ID（`angular-ui-ids`）と対応表（`angular-bindings-check`）
+
+| エラーの例 | 意味 | 直す人・場所 |
+| --- | --- | --- |
+| `#38 <button class="btn"> "運転開始" can be pressed or typed into but has no data-ui-id` | 押せる要素に ID が無い | AI が名前の案を出し、人が承認して `--assign 38=<ui-id> --write`。画面の一部でなければ `--ignore 38=<理由>` |
+| `start-button: more than one element matches equally well, nothing attached: …` | 付け直しで、同じくらい合う要素が 2 つ以上ある | 候補の番号から人が選び、`--assign <番号>=start-button` |
+| `dashboard-page: no element of the new HTML matches it` | 記録した要素が新しい HTML に見つからない | デザイナーに消したのかを聞く。残っているなら `--assign`、消えたなら対応表の持ち主に伝える |
+| `data-ui-id="x" is on more than one element` | 同じ ID が 2 か所（一覧の 2 行目以降など） | 2 行目以降の ID を外すようデザイナーに頼む |
+| `still marked for review (x-review) [safety]: …` | 対応表のたたき台に、人が決めることが残っている | 担当が `bindings-review.md` に答え、AI が反映して印を消す |
+| `operationId "listAlarms" (GET /alarms) is called by no screen element; …` | どの要素からも呼ばれない操作がある（`--coverage`） | 画面に要るなら対応表に、要らないなら `unbound: { listAlarms: "<理由>" }` |
+| `a button with no "on" event: …` / `input with no "bind" and no "on" event: …` | 押せる要素に対応が無い | 対応表に `on`（呼ぶ操作・確認・キャンセル・画面の状態）か `bind` を書く |
+| `… can be pressed or typed into; bind it under elements instead of listing it in static` | 押せる要素を `static` に入れている | `elements` に移して対応を書く |
+| `x-review belongs on a screen or an element, not among their ids` | 印を `screens:`・`elements:` の直下に置いた | 印を、その画面・要素の中へ移す |
+| `bindingsFile … not found` / `a block with bindingsFile holds nothing else` | `frontend-components.md` の指し先が無い・表を一部だけ写した | パスを直す。表は対応表ファイルだけに書く |
+
+### テストの観点（`angular-binding-tests`）
+
+| エラー・警告の例 | 意味 | 直す人・場所 |
+| --- | --- | --- |
+| `SAF-001: no acceptance case or spec covers "装置状態が running のとき start-button は押せず…"; add a test titled "BT-start-button-not-in-running ..."` | 安全の観点を確かめるテストが無い | 単体テストか E2E に、題名がその ID から始まるテストを足す（受け入れケースを AI が足すのではない） |
+| （警告）`BT-… is not a perspective of the binding table any more` | 対応表が変わり、テストがもう無い観点を名乗っている | テストを今の観点に合わせるか消す（対応表の変更が正しいかも確かめる） |
+| `the device model has N error(s); run aidlc angular-device-check first` | 装置モデルが壊れていて観点を作れない | 装置モデルを先に直す |
+
 ### 装置モデルの検査（`angular-device-check`）のエラー
 
 | エラーの例 | 意味 | 直す人・場所 |
@@ -141,7 +175,8 @@
 | `cases.<ID>.expectedApi: "setpont" is not a property of the putSetpoint request body` | ケースの期待する送信本文に、OpenAPI の要求スキーマに無い項目がある | テスト担当がケースを直す（AI は直さない） |
 | （警告）`cases.<ID>.expectedApi: ... is no operation of the contract` / `cases.<ID>.mockApi: ...` | ケースのパスが OpenAPI に無い。`servers` のベースパス（`/api/v1`）込みで完全一致を見る | ケースか OpenAPI のパス |
 | （警告）`cases.<ID>.mockApi: startRun declares no 418 response` | ケースのモック応答の状態コードが OpenAPI に宣言されていない | OpenAPI に応答を足すか、ケースを直すかを人が決める |
-| （警告）``no screen element calls it; bind it, or mark it `ui: none` and say why`` | 画面から呼ばれないコマンドがある | 画面に要るなら UI Bindings に、要らないなら装置モデルに `ui: none` と理由 |
+| ``no screen element calls it; bind it, or mark it `ui: none` and say why`` | 画面から呼ばれないコマンドがある | 画面に要るなら対応表に、要らないなら装置モデルに `ui: none` と理由 |
+| `the UI Bindings are still a draft here (x-review): …` | 渡した対応表に `x-review` が残っている | 上の「対応表」と同じ |
 | （警告）`... changes the device but is not a command of the model` | OpenAPI にある装置を変える操作が、装置モデルに無い | 装置担当が装置モデルに足すか、対象外と決める |
 
 ### 環境

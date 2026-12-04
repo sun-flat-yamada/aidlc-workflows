@@ -23,7 +23,9 @@ import { bridgeEntry, bridgeNodeFits, isPluginEntry, serverEntry, supportsMcp } 
 import { bridgeEnv, npxScript } from "../tools/angular-mcp-bridge.ts";
 import { inspect, minVersion, pinFits, recommendNode, satisfies } from "../tools/angular-env-lib.ts";
 import { deflateRawSync } from "node:zlib";
-import { checkBindings, extractBindingsYaml, operationsOf, parseYaml, requestMatches } from "../tools/angular-bindings-lib.ts";
+import { checkBindings, extractBindingsYaml, loadBindings, operationsOf, parseYaml, requestMatches } from "../tools/angular-bindings-lib.ts";
+import { applyMap, readMap, recordMap, reportIds } from "../tools/angular-ui-ids-lib.ts";
+import { coverageFindings, generatePerspectives, matchCases, matchSpecs } from "../tools/angular-binding-tests-lib.ts";
 import {
   hashCases,
   parseCsv,
@@ -1094,14 +1096,15 @@ describe("angular-device-check traces the device model to the screen and the cas
   // The worked example of docs/angular/device-gui is the fixture: it must stay consistent.
   const EXAMPLE = join(REPO_ROOT, "docs", "angular", "device-gui", "example");
   const MODEL = join(EXAMPLE, "docs", "device-gui", "device", "device-model.yaml");
-  const BINDINGS = join(EXAMPLE, "expected-outputs", "frontend-components.md");
+  const BINDINGS = join(EXAMPLE, "docs", "device-gui", "bindings", "dashboard.ui-bindings.yaml");
+  const FC = join(EXAMPLE, "expected-outputs", "frontend-components.md");
   const CASES_MD = join(EXAMPLE, "docs", "device-gui", "tests", "acceptance-cases.md");
 
   // biome-ignore lint/suspicious/noExplicitAny: the fixtures are YAML documents the tests mutate freely
   type Yaml = Record<string, any>;
   const load = () => ({
     model: parseYaml(readFileSync(MODEL, "utf-8")) as Yaml,
-    table: parseYaml(extractBindingsYaml(readFileSync(BINDINGS, "utf-8")) ?? "") as Yaml,
+    table: parseYaml(readFileSync(BINDINGS, "utf-8")) as Yaml,
     cases: parseMarkdownDocument(readFileSync(CASES_MD, "utf-8"), "acceptance-cases.md").cases,
   });
   const run = (model: unknown, table: unknown, cases: unknown[] | null) =>
@@ -1296,7 +1299,8 @@ describe("angular-device-check traces the device model to the screen and the cas
       cpSync(join(EXAMPLE, "docs"), join(project, "docs"), { recursive: true });
       const record = join(project, "aidlc", "spaces", "default", "intents", "i1");
       mkdirSync(join(record, "construction", "dashboard", "functional-design"), { recursive: true });
-      cpSync(BINDINGS, join(record, "construction", "dashboard", "functional-design", "frontend-components.md"));
+      // The record's frontend-components.md only points at the table file (bindingsFile:), as in the example.
+      cpSync(FC, join(record, "construction", "dashboard", "functional-design", "frontend-components.md"));
       const opts = { timeout: remainingOperationTimeoutMs(NATIVE_STARTUP_TIMEOUT_MS), encoding: "utf-8" as const, env: { ...process.env, AIDLC_PROJECT_DIR: project } };
       const conv = spawnSync(process.execPath, [join(PLUGIN_ROOT, "tools", "angular-cases.ts"), "docs/device-gui/tests/acceptance-cases.md", "--out", join(record, "construction", "build-and-test")], opts);
       expect(conv.status, conv.stdout).toBe(0);
@@ -1313,6 +1317,242 @@ describe("angular-device-check traces the device model to the screen and the cas
       expect(spawnSync(process.execPath, [tool], opts).status).toBe(2);
     } finally {
       rmSync(project, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("the binding table file, data-ui-id attachment, coverage and test perspectives", () => {
+  // The worked example of docs/angular/device-gui is the fixture here too.
+  const EXAMPLE = join(REPO_ROOT, "docs", "angular", "device-gui", "example");
+  const MODEL = join(EXAMPLE, "docs", "device-gui", "device", "device-model.yaml");
+  const BINDINGS = join(EXAMPLE, "docs", "device-gui", "bindings", "dashboard.ui-bindings.yaml");
+  const FC = join(EXAMPLE, "expected-outputs", "frontend-components.md");
+  const DRAFT = join(EXAMPLE, "expected-outputs", "ui-bindings-draft.yaml");
+  const DESIGN = join(EXAMPLE, "docs", "device-gui", "design", "dashboard.html");
+  const ID_MAP = join(EXAMPLE, "docs", "device-gui", "design", "dashboard.ui-ids.yaml");
+  const HANDOFF = join(EXAMPLE, "design-handoff", "dashboard.html");
+  const CASES_MD = join(EXAMPLE, "docs", "device-gui", "tests", "acceptance-cases.md");
+  // biome-ignore lint/suspicious/noExplicitAny: the fixtures are YAML documents the tests mutate freely
+  type Yaml = Record<string, any>;
+  const table = () => parseYaml(readFileSync(BINDINGS, "utf-8")) as Yaml;
+  const ctx = { projectDir: EXAMPLE, bindingsFile: BINDINGS, recordDir: null };
+  const texts = (fs: { where: string; message: string }[]) => fs.map((f) => `${f.where}: ${f.message}`).join("\n");
+  const opts = () => ({ timeout: remainingOperationTimeoutMs(NATIVE_STARTUP_TIMEOUT_MS), encoding: "utf-8" as const, env: { ...process.env, AIDLC_PROJECT_DIR: EXAMPLE } });
+  const tool = (name: string) => join(PLUGIN_ROOT, "tools", name);
+  const byIdOf = (ps: { id: string; cases: string[] }[], id: string) => ps.find((p) => p.id === id) ?? { cases: ["missing"] };
+
+  test("frontend-components.md points at the table file, and every reader follows the pointer", () => {
+    const t = loadBindings(FC, EXAMPLE);
+    if (t === null || typeof t === "string") throw new Error(String(t));
+    expect(t.file).toBe(BINDINGS);
+    expect(t.raw).toEqual(table());
+    const dir = mkdtempSync(join(tmpdir(), "aidlc-angular-pointer-"));
+    try {
+      writeFileSync(join(dir, "extra.md"), "## UI Bindings\n\n```yaml\nbindingsFile: x.yaml\nscreens: {}\n```\n");
+      expect(String(loadBindings(join(dir, "extra.md"), dir))).toContain("bindingsFile");
+      writeFileSync(join(dir, "gone.md"), "## UI Bindings\n\n```yaml\nbindingsFile: nowhere.yaml\n```\n");
+      expect(typeof loadBindings(join(dir, "gone.md"), dir)).toBe("string");
+      // A pointer at itself, or from a table file, is refused rather than followed forever.
+      writeFileSync(join(dir, "self.md"), "## UI Bindings\n\n```yaml\nbindingsFile: self.md\n```\n");
+      expect(String(loadBindings(join(dir, "self.md"), dir))).toContain("is a Markdown file");
+      writeFileSync(join(dir, "self.ui-bindings.yaml"), "bindingsFile: self.ui-bindings.yaml\n");
+      expect(String(loadBindings(join(dir, "self.ui-bindings.yaml"), dir))).toContain("this file is the table itself");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("angular-ui-ids finds pressable elements without an id, but not the copies of a repeated row", () => {
+    const r = reportIds('<body><ul><li data-ui-id="row"><button>x</button></li><li><button>x</button></li></ul><a href="#">go</a></body>');
+    expect(r.missing.map((e) => e.tag)).toEqual(["button", "a"]);
+    expect(reportIds('<body><a href="#" data-ui-ignore="elsewhere">go</a><i data-ui-id="Bad"></i><i data-ui-id="x"></i><b data-ui-id="x"></b></body>')).toMatchObject({
+      missing: [],
+      invalid: ["Bad"],
+      duplicates: ["x"],
+    });
+    const design = reportIds(readFileSync(DESIGN, "utf-8"));
+    expect(design.missing).toEqual([]);
+    expect(design.ids.length).toBe(24);
+  });
+
+  test("the designer's replaced HTML gets its ids back from the record; a renamed button and the new link go to a person", () => {
+    const map = readMap(parseYaml(readFileSync(ID_MAP, "utf-8")));
+    if (typeof map === "string") throw new Error(map);
+    const html = readFileSync(HANDOFF, "utf-8");
+    expect(reportIds(html).ids).toEqual([]);
+    const r = applyMap(html, map);
+    expect(r.attached.length).toBe(23);
+    expect([...r.ambiguous, ...r.notFound, ...r.conflicts]).toEqual([]);
+    // 「すべて確認」 became 「警報をすべて確認」: the same button or a new one is for a person to say.
+    expect(r.unsure.map((u) => [u.id, u.was, u.now])).toEqual([["alarm-ack-button", "すべて確認", "警報をすべて確認"]]);
+    expect(r.missing.map((e) => e.attrs.get("class"))).toEqual(["help-link", "btn btn--secondary"]);
+    // Only attributes were added: removing them gives the designer's file back byte for byte.
+    expect(r.html.replace(/ data-ui-id="[^"]*"/g, "")).toBe(html);
+    const back = [...reportIds(r.html).ids.map((x) => x.id), "alarm-ack-button"].sort();
+    expect(back).toEqual(reportIds(readFileSync(DESIGN, "utf-8")).ids.map((x) => x.id).sort());
+  });
+
+  test("a copied panel makes a re-attachment ambiguous instead of guessed, and a removed element is reported", () => {
+    const map = recordMap('<body><section class="panel"><button class="btn" data-ui-id="ok-button">OK</button></section></body>', "x.html");
+    const twice = applyMap('<body><section class="panel"><button class="btn">OK</button></section><section class="panel"><button class="btn">OK</button></section></body>', map);
+    expect(twice.attached).toEqual([]);
+    expect(twice.ambiguous.map((a) => a.id)).toEqual(["ok-button"]);
+    expect(applyMap("<body><p>gone</p></body>", map).notFound).toEqual(["ok-button"]);
+    // A new button whose text holds the old one's is not taken for it.
+    const renamed = applyMap('<body><section class="panel"><button class="btn">OK and close</button></section></body>', map);
+    expect(renamed.attached).toEqual([]);
+    expect(renamed.unsure.map((u) => u.id)).toEqual(["ok-button"]);
+  });
+
+  test("buttons that look alike are each named; only rows of a list are sample copies; a textarea's text is not markup", () => {
+    const bar = reportIds('<body><div class="bar"><button class="btn" data-ui-id="start">Start</button><button class="btn">Emergency stop</button></div></body>');
+    expect(bar.missing.map((e) => e.text)).toEqual(["Emergency stop"]);
+    const rows = reportIds('<body><div role="list"><div class="row" data-ui-id="row"><button>x</button></div><div class="row"><button>x</button></div></div></body>');
+    expect(rows.missing.map((e) => e.n)).toEqual([4]);
+    const area = reportIds("<body><textarea data-ui-id=\"note\"><button>fake</button></textarea><svg><![CDATA[<button>z</button>]]></svg></body>");
+    expect(area.missing).toEqual([]);
+  });
+
+  test("the angular-ui-ids command assigns, ignores, records and stays a dry run without --write", () => {
+    const dir = mkdtempSync(join(tmpdir(), "aidlc-angular-ui-ids-"));
+    try {
+      const html = join(dir, "s.html");
+      const original = '<body>\n  <button class="go">Go</button>\n  <a href="help.html">Help</a>\n</body>\n';
+      writeFileSync(html, original);
+      const o = opts();
+      const first = spawnSync(process.execPath, [tool("angular-ui-ids.ts"), html], o);
+      expect(first.status).toBe(1);
+      expect(first.stdout).toContain("#2 <button class=\"go\"> \"Go\" can be pressed or typed into but has no data-ui-id");
+      const dry = spawnSync(process.execPath, [tool("angular-ui-ids.ts"), html, "--assign", "2=go-button", "--ignore", "3=outside"], o);
+      expect(dry.status, dry.stdout).toBe(0);
+      expect(readFileSync(html, "utf-8")).toBe(original);
+      const map = join(dir, "s.ui-ids.yaml");
+      const write = spawnSync(process.execPath, [tool("angular-ui-ids.ts"), html, "--assign", "2=go-button", "--ignore", "3=outside", "--write", "--record", map], o);
+      expect(write.status, write.stdout + write.stderr).toBe(0);
+      expect(readFileSync(html, "utf-8")).toBe('<body>\n  <button class="go" data-ui-id="go-button">Go</button>\n  <a href="help.html" data-ui-ignore="outside">Help</a>\n</body>\n');
+      writeFileSync(html, original.replace("Go", "Start"));
+      const unsure = spawnSync(process.execPath, [tool("angular-ui-ids.ts"), html, "--apply", map, "--write", "--record", map], o);
+      expect(unsure.status).toBe(1);
+      expect(unsure.stdout).toContain('go-button: the best match #2 <button class="go"> "Start" has other text ("Go" before)');
+      expect(unsure.stdout).toContain("recording now would drop them from the map");
+      expect(readFileSync(map, "utf-8")).toContain("go-button");
+      const again = spawnSync(process.execPath, [tool("angular-ui-ids.ts"), html, "--apply", map, "--assign", "2=go-button", "--write", "--record", map], o);
+      expect(again.status, again.stdout).toBe(0);
+      expect(readFileSync(html, "utf-8")).toContain('data-ui-id="go-button">Start<');
+      expect(spawnSync(process.execPath, [tool("angular-ui-ids.ts"), html, "--assign", "2"], o).status).toBe(2);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("a draft with x-review marks fails until people answer, and --review lists the safety question first", () => {
+    const draft = checkBindings(parseYaml(readFileSync(DRAFT, "utf-8")), { ...ctx, bindingsFile: DRAFT }).result;
+    expect(draft.findings.length).toBe(5);
+    expect(draft.findings.every((f) => f.message.startsWith("still marked for review (x-review)"))).toBe(true);
+    const dir = mkdtempSync(join(tmpdir(), "aidlc-angular-review-"));
+    try {
+      const out = join(dir, "bindings-review.md");
+      const r = spawnSync(process.execPath, [tool("angular-bindings-check.ts"), "expected-outputs/ui-bindings-draft.yaml", "--review", out], opts());
+      expect(r.status).toBe(1);
+      expect(r.stdout).toContain("5 error(s), 0 warning(s), 5 of them x-review");
+      const review = readFileSync(out, "utf-8");
+      expect(review.indexOf("非常停止")).toBeGreaterThan(-1);
+      expect(review.indexOf("非常停止")).toBeLessThan(review.indexOf("装置状態 preparing"));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+    const t = table();
+    t.screens.dashboard.elements["stop-button"]["x-review"] = "decide";
+    t.screens.dashboard["x-note"] = "not an id";
+    const text = texts(checkBindings(t, ctx).result.findings);
+    expect(text).toContain("stop-button: still marked for review (x-review): decide");
+  });
+
+  test("a button with no event, a pressable element with no id and an operation no screen calls are errors", () => {
+    const t = table();
+    delete t.screens.dashboard.elements["start-button"].on;
+    expect(texts(checkBindings(t, ctx).result.findings)).toContain('start-button: a button with no "on" event');
+    const dir = mkdtempSync(join(tmpdir(), "aidlc-angular-coverage-"));
+    try {
+      cpSync(join(EXAMPLE, "docs"), join(dir, "docs"), { recursive: true });
+      const html = join(dir, "docs", "device-gui", "design", "dashboard.html");
+      writeFileSync(html, readFileSync(html, "utf-8").replace(' data-ui-id="start-button"', ""));
+      const file = join(dir, "docs", "device-gui", "bindings", "dashboard.ui-bindings.yaml");
+      const t2 = parseYaml(readFileSync(file, "utf-8")) as Yaml;
+      expect(texts(checkBindings(t2, { projectDir: dir, bindingsFile: file, recordDir: null }).result.findings)).toContain(
+        "can be pressed or typed into but has no data-ui-id",
+      );
+      cpSync(DESIGN, html);
+      const o = { ...opts(), env: { ...process.env, AIDLC_PROJECT_DIR: dir } };
+      const rel = "docs/device-gui/bindings/dashboard.ui-bindings.yaml";
+      expect(spawnSync(process.execPath, [tool("angular-bindings-check.ts"), rel, "--coverage"], o).status).toBe(0);
+      writeFileSync(file, readFileSync(file, "utf-8").replace("source: { call: listAlarms, poll: 2s, path: $.items }", "source: { call: getDeviceStatus, poll: 1s, path: $.state }"));
+      const missing = spawnSync(process.execPath, [tool("angular-bindings-check.ts"), rel, "--coverage"], o);
+      expect(missing.status).toBe(1);
+      expect(missing.stdout).toContain('operationId "listAlarms" (GET /alarms) is called by no screen element');
+      writeFileSync(file, `${readFileSync(file, "utf-8")}unbound:\n  listAlarms: "the alarm list moves to another screen"\n`);
+      expect(spawnSync(process.execPath, [tool("angular-bindings-check.ts"), rel, "--coverage"], o).status).toBe(0);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("the device check fails on a command no screen sends and on a table still marked for review", () => {
+    const model = parseYaml(readFileSync(MODEL, "utf-8"));
+    const run = (raw: unknown) => texts(checkDevice({ model, projectDir: EXAMPLE, modelFile: MODEL, bindings: [{ file: "t.yaml", raw }], cases: null }).result.findings);
+    const t = table();
+    delete t.screens.dashboard.elements["alarm-ack-button"].on;
+    t.screens.dashboard.elements["alarm-ack-button"].kind = "text";
+    expect(run(t)).toContain("commands.ackAlarms: no screen element calls it");
+    expect(run(parseYaml(readFileSync(DRAFT, "utf-8")))).toContain("the UI Bindings are still a draft here (x-review)");
+  });
+
+  test("angular-binding-tests derives the perspectives of the example and matches them to the cases and specs", () => {
+    const out = checkDevice({ model: parseYaml(readFileSync(MODEL, "utf-8")), projectDir: EXAMPLE, modelFile: MODEL, bindings: [], cases: null });
+    const ps = generatePerspectives({ tables: [{ file: BINDINGS, raw: table() }], model: out.model, operations: out.operations });
+    expect(ps.length).toBe(75);
+    expect(ps.filter((p) => p.safety.length).length).toBe(52);
+    const ids = ps.map((p) => p.id);
+    expect(ids).toContain("BT-start-button-not-in-running");
+    expect(ids).toContain("BT-estop-button-always");
+    // The emergency stop is still sent with stale data; every other command is not.
+    expect(ps.find((p) => p.id === "BT-estop-button-stale")?.expect).toBe("sends");
+    expect(ps.find((p) => p.id === "BT-start-button-stale")?.expect).toBe("not-sent");
+    const cases = parseMarkdownDocument(readFileSync(CASES_MD, "utf-8"), "acceptance-cases.md").cases;
+    matchCases(ps, cases as never, out.model, out.operations, [{ file: BINDINGS, raw: table() }]);
+    expect(ps.filter((p) => p.cases.length).length).toBe(24);
+    expect(byIdOf(ps, "BT-estop-button-always").cases).toEqual([]);
+    const byId = new Map(ps.map((p) => [p.id, p]));
+    // Two error kinds share HTTP 409: the error body's code tells which one a case shows.
+    expect(byId.get("BT-start-button-error-interlock")?.cases).toEqual(["ST-DASH-013"]);
+    expect(byId.get("BT-start-button-error-state-conflict")?.cases).toEqual([]);
+    expect(coverageFindings(ps, { cases: true, specs: false }, [])).toEqual([]);
+    const dir = mkdtempSync(join(tmpdir(), "aidlc-angular-bt-"));
+    try {
+      writeFileSync(
+        join(dir, "a.spec.ts"),
+        "it('[BT-start-button-sending] locks the buttons', () => {});\nit('[BT-gone-button-sends] old', () => {});\nxit('[BT-stop-button-sending] later', () => {});\n// TODO BT-pause-button-sending\n",
+      );
+      const unknown = matchSpecs(ps, [join(dir, "a.spec.ts")], dir);
+      expect(unknown.map((u) => u.id)).toEqual(["BT-gone-button-sends"]);
+      expect(byId.get("BT-start-button-sending")?.specs.length).toBe(1);
+      expect(byId.get("BT-stop-button-sending")?.specs).toEqual([]);
+      expect(byId.get("BT-pause-button-sending")?.specs).toEqual([]);
+      const f = coverageFindings(ps, { cases: true, specs: true }, unknown);
+      const errors = f.filter((x) => x.level === "error").map((x) => x.where);
+      expect(errors).toContain("BT-start-button-not-in-running");
+      expect(errors).not.toContain("BT-start-button-sending");
+      expect(f.filter((x) => x.level === "warning").map((x) => x.message).join("\n")).toContain("BT-gone-button-sends is not a perspective");
+      const cli = spawnSync(
+        process.execPath,
+        [tool("angular-binding-tests.ts"), "docs/device-gui/bindings/dashboard.ui-bindings.yaml", "--model", "docs/device-gui/device/device-model.yaml", "--out", dir],
+        opts(),
+      );
+      expect(cli.status, cli.stdout + cli.stderr).toBe(0);
+      expect(cli.stdout).toContain("75 perspective(s) (52 behind a safety rule)");
+      expect(readFileSync(join(dir, "binding-tests.md"), "utf-8")).toContain("BT-estop-button-always");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 });

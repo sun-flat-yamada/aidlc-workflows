@@ -1,0 +1,30 @@
+# data-ui-id の手がかり（aidlc angular-ui-ids --record が書く。手で直さない）。
+# デザイナーが HTML を差し替えたら: aidlc angular-ui-ids <新しい html> --apply <このファイル> --write
+version: 1
+html: "dashboard.html"
+ids:
+  dashboard-page: { tag: main, text: "運転ダッシュボード 待機中 扉: 閉 通信が途絶えています 槽内温度 25.0 ℃ 設定温度 ℃ 適用 設定温度は 20〜80 ℃ の整数で入力してください。", classes: ["dash"], attrs: {}, parent: "body", parentText: "運転ダッシュボード 待機中 扉: 閉 通信が途絶えています 槽内温度 25.0 ℃ 設定温度 ℃ 適用 設定温度は 20", nth: 0, count: 1 }
+  device-state-badge: { tag: span, text: "待機中", classes: ["badge", "badge--idle"], attrs: {}, parent: "header.dash__header", parentText: "運転ダッシュボード 待機中 扉: 閉", nth: 0, count: 1 }
+  door-indicator: { tag: span, text: "扉: 閉", classes: ["door", "door--closed"], attrs: {}, parent: "header.dash__header", parentText: "運転ダッシュボード 待機中 扉: 閉", nth: 0, count: 1 }
+  stale-banner: { tag: div, text: "通信が途絶えています", classes: ["banner", "banner--stale"], attrs: {}, parent: "main.dash", parentText: "運転ダッシュボード 待機中 扉: 閉 通信が途絶えています 槽内温度 25.0 ℃ 設定温度 ℃ 適用 設定温度は 20", nth: 0, count: 1 }
+  chamber-temp: { tag: span, text: "25.0 ℃", classes: ["metric__value"], attrs: {}, parent: "div.metric", parentText: "槽内温度 25.0 ℃", nth: 0, count: 1 }
+  setpoint-input: { tag: input, text: "", classes: ["setpoint__input"], attrs: { "id": "sp", "type": "number" }, parent: "form.setpoint", parentText: "設定温度 ℃ 適用 設定温度は 20〜80 ℃ の整数で入力してください。", nth: 0, count: 1 }
+  setpoint-apply-button: { tag: button, text: "適用", classes: ["btn", "btn--secondary"], attrs: { "type": "button" }, parent: "form.setpoint", parentText: "設定温度 ℃ 適用 設定温度は 20〜80 ℃ の整数で入力してください。", nth: 0, count: 2 }
+  setpoint-error: { tag: p, text: "設定温度は 20〜80 ℃ の整数で入力してください。", classes: ["field-error"], attrs: {}, parent: "form.setpoint", parentText: "設定温度 ℃ 適用 設定温度は 20〜80 ℃ の整数で入力してください。", nth: 0, count: 1 }
+  start-button: { tag: button, text: "運転開始", classes: ["btn", "btn--primary"], attrs: { "type": "button" }, parent: "section.panel.panel--commands", parentText: "運転開始 一時停止 再開 停止 非常停止", nth: 0, count: 2 }
+  pause-button: { tag: button, text: "一時停止", classes: ["btn"], attrs: { "type": "button" }, parent: "section.panel.panel--commands", parentText: "運転開始 一時停止 再開 停止 非常停止", nth: 0, count: 4 }
+  resume-button: { tag: button, text: "再開", classes: ["btn"], attrs: { "type": "button" }, parent: "section.panel.panel--commands", parentText: "運転開始 一時停止 再開 停止 非常停止", nth: 1, count: 4 }
+  stop-button: { tag: button, text: "停止", classes: ["btn", "btn--warn"], attrs: { "type": "button" }, parent: "section.panel.panel--commands", parentText: "運転開始 一時停止 再開 停止 非常停止", nth: 0, count: 2 }
+  estop-button: { tag: button, text: "非常停止", classes: ["btn", "btn--estop"], attrs: { "type": "button" }, parent: "section.panel.panel--commands", parentText: "運転開始 一時停止 再開 停止 非常停止", nth: 0, count: 1 }
+  message-area: { tag: p, text: "扉が開いています。扉を閉めてから操作してください。", classes: ["message"], attrs: {}, parent: "main.dash", parentText: "運転ダッシュボード 待機中 扉: 閉 通信が途絶えています 槽内温度 25.0 ℃ 設定温度 ℃ 適用 設定温度は 20", nth: 0, count: 1 }
+  alarm-list: { tag: ul, text: "A-102槽内温度上限10:42:05 W-007フィルタ交換時期09:15:30", classes: ["alarms"], attrs: {}, parent: "section.panel.panel--alarms", parentText: "発生中の警報 A-102槽内温度上限10:42:05 W-007フィルタ交換時期09:15:30 発生中の警報はありませ", nth: 0, count: 1 }
+  alarm-row: { tag: li, text: "A-102槽内温度上限10:42:05", classes: ["alarm", "alarm--critical"], attrs: {}, parent: "ul.alarms", parentText: "A-102槽内温度上限10:42:05 W-007フィルタ交換時期09:15:30", nth: 0, count: 1 }
+  alarm-empty: { tag: p, text: "発生中の警報はありません", classes: ["alarms__empty"], attrs: {}, parent: "section.panel.panel--alarms", parentText: "発生中の警報 A-102槽内温度上限10:42:05 W-007フィルタ交換時期09:15:30 発生中の警報はありませ", nth: 0, count: 1 }
+  alarm-ack-button: { tag: button, text: "すべて確認", classes: ["btn", "btn--secondary"], attrs: { "type": "button" }, parent: "section.panel.panel--alarms", parentText: "発生中の警報 A-102槽内温度上限10:42:05 W-007フィルタ交換時期09:15:30 発生中の警報はありませ", nth: 1, count: 2 }
+  start-confirm: { tag: div, text: "運転を開始しますか？ 実行 キャンセル", classes: ["dialog"], attrs: { "role": "dialog" }, parent: "main.dash", parentText: "運転ダッシュボード 待機中 扉: 閉 通信が途絶えています 槽内温度 25.0 ℃ 設定温度 ℃ 適用 設定温度は 20", nth: 0, count: 2 }
+  start-confirm-ok: { tag: button, text: "実行", classes: ["btn", "btn--primary"], attrs: { "type": "button" }, parent: "div.dialog", parentText: "運転を開始しますか？ 実行 キャンセル", nth: 1, count: 2 }
+  start-confirm-cancel: { tag: button, text: "キャンセル", classes: ["btn"], attrs: { "type": "button" }, parent: "div.dialog", parentText: "運転を開始しますか？ 実行 キャンセル", nth: 2, count: 4 }
+  stop-confirm: { tag: div, text: "運転を停止しますか？ 実行 キャンセル", classes: ["dialog"], attrs: { "role": "dialog" }, parent: "main.dash", parentText: "運転ダッシュボード 待機中 扉: 閉 通信が途絶えています 槽内温度 25.0 ℃ 設定温度 ℃ 適用 設定温度は 20", nth: 1, count: 2 }
+  stop-confirm-ok: { tag: button, text: "実行", classes: ["btn", "btn--warn"], attrs: { "type": "button" }, parent: "div.dialog", parentText: "運転を停止しますか？ 実行 キャンセル", nth: 1, count: 2 }
+  stop-confirm-cancel: { tag: button, text: "キャンセル", classes: ["btn"], attrs: { "type": "button" }, parent: "div.dialog", parentText: "運転を停止しますか？ 実行 キャンセル", nth: 3, count: 4 }
+ignore: []

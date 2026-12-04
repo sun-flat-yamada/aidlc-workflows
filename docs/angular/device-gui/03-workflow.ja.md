@@ -19,11 +19,11 @@ AI-DLC の段（stage）の一般的な動きと、各段の `angular` プラグ
 | --- | --- | --- | --- |
 | P0 準備 | — | `P0-setup.md` | — |
 | P1 既存コード解析 | `reverse-engineering` | `P1-as-is.md` | `device-gui-as-is` |
-| P2 入力の準備完了 | （工程外。Gate 0） | `P2-inputs-ready.md` | `device-gui-inputs-ready`・`device-gui-design-ui-ids`・`device-gui-openapi-review`・`device-gui-device-model`・`device-gui-test-first` |
+| P2 入力の準備完了 | （工程外。Gate 0） | `P2-inputs-ready.md` | `device-gui-inputs-ready`・`device-gui-design-ui-ids`・`device-gui-openapi-draft`・`device-gui-openapi-review`・`device-gui-device-model`・`device-gui-test-first`・`device-gui-bindings-draft` |
 | P3 要件 | `requirements-analysis`（＋ `refined-mockups` は既存デザインを正本として通す） | `P3-start-intent.md` | — |
 | P4 契約 | `contract-design` | `P4-contract.md` | `device-gui-openapi-review` |
 | P5 機能設計 | `units-generation` → `functional-design` | `P5-functional-design.md` | `device-gui-bindings` |
-| P6 テストファースト | `build-and-test` の Step 8a を前倒し | `P6-test-first.md` | `device-gui-e2e`・`device-gui-simulator` |
+| P6 テストファースト | `build-and-test` の Step 8a を前倒し | `P6-test-first.md` | `device-gui-e2e`・`device-gui-simulator`（観点は `aidlc angular-binding-tests`） |
 | P7 コード生成 | `code-generation` | `P7-code-generation.md` | `device-gui-angular12-impl`・`device-gui-review` |
 | P8 受け入れ | `build-and-test` | `P8-acceptance.md` | `device-gui-e2e`・`device-gui-review` |
 | P9 実機確認 | （工程外） | `P9-hil-and-release.md` | `device-gui-simulator` |
@@ -119,18 +119,19 @@ git clone https://github.com/sun-flat-yamada/codebase-atlas.git
 
 ## P2 入力の準備完了（Gate 0）
 
-**目的**: I-01〜I-09 を [02. インプット §10](02-inputs.ja.md#definition-of-ready) の DoR まで揃える。**ここで手を抜くと、以降の全工程で AI が推測します。**
+**目的**: I-01〜I-10 を [02. インプット §11](02-inputs.ja.md#definition-of-ready) の DoR まで揃える。**ここで手を抜くと、以降の全工程で AI が推測します。**
 
 | 手順 | 誰 | 内容 |
 | --- | --- | --- |
 | 2-1 | 👤 | 要件（I-01）・デザイン（I-02）・OpenAPI（I-03）・制約（I-05）を `docs/device-gui/` に置く |
-| 2-2 | 🤖 | skill `device-gui-design-ui-ids`: デザインに `data-ui-id` を付ける案を**差分で**出す（命名規則・繰り返し要素・ダイアログ） |
-| 2-3 | 👤 | ui-id の案を承認して取り込む |
+| 2-2 | 🤖 | skill `device-gui-design-ui-ids`: `aidlc angular-ui-ids` で ID の無い押せる要素と要素の番号を出し、名前の表（命名規則・繰り返し要素・ダイアログ）を出す |
+| 2-3 | 👤 / 🤖 | 名前を承認する。AI が `--assign <番号>=<ui-id> --write` で属性だけを足し、`--record design/<screen>.ui-ids.yaml` で手がかりを記録する。**デザイナーが HTML を差し替えたら**、`--apply` で記録から付け直し、曖昧なもの・新しい要素だけを人が決める |
 | 2-3b | 🤖 / 👤 | （OpenAPI がまだ無いとき）skill `device-gui-openapi-draft`: 人が指定した元データ（`api/sources/` のコマンド一覧・表・メモ、既存のサービス、実機の応答、デザイン）から OpenAPI の**たたき台**を作る。根拠を `x-draft-source`、決めることを `x-review` に残し、`aidlc angular-openapi-check --review` で質問の表 `api/openapi-review.md` を出す。装置担当が答え、AI が反映して印を消す（全部消えるまで繰り返す） |
 | 2-4 | 🤖 | skill `device-gui-openapi-review`: OpenAPI の不足（`operationId`・エラーのステータスと `code`・範囲・非同期の扱い）を**質問の形で**出す。実機の応答サンプル（I-07）があれば突き合わせる |
 | 2-5 | 👤 | 装置担当が OpenAPI を直す（AI に直させる場合も、装置の実際を知る人が承認する） |
 | 2-6 | 🤖 / 👤 | skill `device-gui-device-model`: 要件・OpenAPI・取扱説明書（I-09）・既存コードから装置モデル（I-04）の**下書き**を作り、分からない値を `UNKNOWN` で残す。装置担当が埋め、安全の責任者が `safety` を承認する |
 | 2-7 | 🤖 / 👤 | skill `device-gui-test-first`: 要件と装置モデルから受け入れケース（I-06）の観点・条件・項目の**下書き**を作る。テスト担当が直して確定する（以後 AI は変えない） |
+| 2-7b | 🤖 / 👤 | skill `device-gui-bindings-draft`: デザイン・OpenAPI・装置モデル・要件から、画面と API の対応表（I-10）`bindings/<screen>.ui-bindings.yaml` の**たたき台**を作る。根拠を `x-draft-source`、決めることを `x-review` に残し、`aidlc angular-bindings-check --review` で質問の表 `bindings/bindings-review.md` を出す。装置担当・要件担当・安全の責任者が答え、AI が反映して印を消す。全部消えたら `--coverage` で全画面の網羅をエラー 0 にする |
 | 2-8 | 🤖 | skill `device-gui-inputs-ready`（依頼文 `P2-inputs-ready.md`）: DoR を点検し、`angular-device-check`（Level 1〜2）と `angular-cases` を実行して、足りないものを一覧にする |
 | 2-9 | 👤 | DoR のチェックリストに日付と確認者を書き、入力をコミットする |
 
@@ -139,9 +140,14 @@ aidlc angular-openapi-check docs/device-gui/api/<device>-api.openapi.yaml    # O
 aidlc angular-device-check docs/device-gui/device/device-model.yaml          # Level 1〜2
 aidlc angular-cases docs/device-gui/tests/acceptance-cases.md --out /tmp/cases-dryrun
 aidlc angular-device-check docs/device-gui/device/device-model.yaml --cases /tmp/cases-dryrun/angular-acceptance-cases.json   # Level 4: 全 SAF にケースがあるか
+aidlc angular-ui-ids docs/device-gui/design/<screen>.html                       # 押せる要素に data-ui-id があるか（画面ごと）
+aidlc angular-bindings-check docs/device-gui/bindings/*.ui-bindings.yaml --coverage   # 対応表: 双方向の網羅と x-review の残り
+aidlc angular-device-check docs/device-gui/device/device-model.yaml --bindings docs/device-gui/bindings/<screen>.ui-bindings.yaml   # Level 3: 安全制約が画面に写っているか
+DEVICE_GUI_SPECS= bash docs/device-gui/ci/device-gui-checks.sh                  # 上のすべてを CI と同じ順で（スペックはまだ無い）
 ```
 
-**ゲート**: ⚙ OpenAPI の検査と装置モデルの検査がエラー 0（`x-review` が残っていない）、ケースの変換が成功し全 `SAF-*` にケースがある。👁 DoR のチェックリストがすべて済み、安全の責任者の承認がある。
+**ゲート**: ⚙ OpenAPI・デザインの ID・対応表・装置モデルの検査がエラー 0（`x-review` が残っていない）、ケースの変換が成功し全 `SAF-*` にケースがある。
+👁 DoR のチェックリストがすべて済み、安全の責任者の承認（装置モデルの `safety` と、対応表の確認ダイアログ・状態条件）がある。
 
 ---
 
@@ -186,24 +192,26 @@ OpenAPI は docs/device-gui/api/device-api.openapi.yaml、
 
 ## P5 機能設計（`units-generation` → `functional-design`）
 
-**目的**: 画面の振る舞いを `## UI Bindings` に固定し、装置モデルの安全制約が画面で守られることを機械で確かめる。**ここが最も重要なゲートです。**
+**目的**: 画面の振る舞いを部品の設計につなぎ、装置モデルの安全制約が画面で守られることを機械で確かめる。**ここが最も重要なゲートです。**
+画面と API の対応は、P2 で確定した I-10 の対応表が正本です。`frontend-components.md` の `## UI Bindings` は表を写さず `bindingsFile:` で指します
+（対応表を使わないプロジェクトでは、ここで表を直接書きます）。
 
 依頼文の要点（全文は `P5-functional-design.md`）:
 
 ```text
-functional-design では skill device-gui-bindings に従って frontend-components.md に ## UI Bindings を書いてください。
-- 装置の状態は device.state、通信途絶は device.stale、送信中は画面の状態 sending で表してください。
-- 装置モデル docs/device-gui/device/device-model.yaml の allowedIn・confirm・priority・safety をすべて写してください。
-- 書いたら次の 2 つを実行し、エラーを 0 にしてからゲートに出してください。追跡表も添えてください。
+functional-design では skill device-gui-bindings に従ってください。画面と API の対応の正本は docs/device-gui/bindings/<screen>.ui-bindings.yaml です。
+frontend-components.md の ## UI Bindings には bindingsFile: だけを書き、対応表は直さず、変えたいところは Assumptions に書いて質問してください。
+- 書いたら次の 3 つを実行し、エラーを 0 にしてからゲートに出してください。追跡表も添えてください。
   aidlc angular-bindings-check <frontend-components.md> --matrix <unit>/binding-matrix.md
   aidlc angular-device-check docs/device-gui/device/device-model.yaml --bindings <frontend-components.md> --matrix <unit>/safety-matrix.md
+  aidlc angular-bindings-check docs/device-gui/bindings/*.ui-bindings.yaml --coverage
 - 装置モデルやデザインが間違っていると思ったら、直さずに質問してください。
 ```
 
 | 手順 | 誰 | 内容 |
 | --- | --- | --- |
 | 5-1 | 🤖 / 👤 | `units-generation`: Unit の切り方を判断 D-02 に合わせる（1 画面 1 Unit が基本） |
-| 5-2 | 🤖 | `functional-spec.md` に画面の状態機械（`loading → ready ⇄ sending`、`error`）を散文で、`frontend-components.md` に部品構成と `## UI Bindings` を書く |
+| 5-2 | 🤖 | `functional-spec.md` に画面の状態機械（`loading → ready ⇄ sending`、`error`）を散文で、`frontend-components.md` に部品構成と `## UI Bindings`（`bindingsFile:` で I-10 を指す）を書く |
 | 5-3 | 🤖 | 2 つの検査を通し、`binding-matrix.md`（要素 × 操作 × 結果）と `safety-matrix.md`（安全制約 × コマンド × 要素 × ケース）を出す |
 | 5-4 | 👤 | 下の確認項目で承認する |
 
@@ -218,7 +226,7 @@ functional-design では skill device-gui-bindings に従って frontend-compone
 
 **ゲート**: ⚙ `angular-ui-bindings` センサー（ゲートで自動）と `angular-device-check` がエラー 0。👁 上の確認項目。
 
-**戻り先**: 装置モデルの不足が見つかった → P2 に戻って装置担当が直す（AI に直させない）。
+**戻り先**: 装置モデル・対応表の不足が見つかった → P2 に戻って装置担当が直す（AI に直させない）。
 
 ---
 
@@ -231,9 +239,10 @@ functional-design では skill device-gui-bindings に従って frontend-compone
 | 6-1 | 🤖 | `aidlc angular-cases docs/device-gui/tests/acceptance-cases.md --out <record>/construction/build-and-test`。警告（使われない条件・項目の無い観点・手順の無い項目）を人に出す |
 | 6-2 | 👤 | 警告を判断する。直すなら元のケースファイルを人が直し、6-1 をやり直す |
 | 6-3 | 🤖 | `aidlc angular-device-check <model> --record <record>`（Level 3〜4）で、全 `SAF-*` にケースがあることを確かめる |
-| 6-4 | 🤖 | skill `device-gui-e2e`（依頼文 `P6-test-first.md`）: 判断 D-03 の場所（推奨 `acceptance/`）に、1 ケース 1 テスト・タイトル `[<ケース ID>]`・`[data-ui-id]` だけで選ぶ・REST をケースどおりに差し替える E2E を書く。まだ画面が無いので**失敗するのが正しい** |
+| 6-3b | 🤖 | `aidlc angular-binding-tests docs/device-gui/bindings/*.ui-bindings.yaml --model <model> --cases <record>/construction/build-and-test/angular-acceptance-cases.json --out <record>/construction/build-and-test`: 対応表と装置モデルから、テストの観点（`BT-<ui-id>-<観点>`。押すと送る・許されない装置状態では送らない・インターロック・通信途絶・送信中・確認の実行とキャンセル・エラーの種類・表示・非常停止は常に送る）を `binding-tests.md` に書き、受け入れケースがどれを覆うかを表にする |
+| 6-4 | 🤖 | skill `device-gui-e2e`（依頼文 `P6-test-first.md`）: 判断 D-03 の場所（推奨 `acceptance/`）に、1 ケース 1 テスト・タイトル `[<ケース ID>]`・`[data-ui-id]` だけで選ぶ・REST をケースどおりに差し替える E2E を書く。受け入れケースが覆わない E2E の安全の観点も、1 観点 1 テスト（題名は `BT-…` から）で書く。まだ画面が無いので**失敗するのが正しい** |
 | 6-5 | 🤖 | （D-04 で置くとき）skill `device-gui-simulator`: 装置モデルどおりに状態が変わる装置シミュレータ `tools/device-sim/` を作る（手動確認とデモ用。E2E はケースごとの差し替えを使う） |
-| 6-6 | 👤 | E2E のコードを読み、期待値がケースのとおりで、弱められていない（`.skip`・固定待ち・`force: true` が無い）ことを確かめる |
+| 6-6 | 👤 | E2E のコードを読み、期待値がケースのとおりで、弱められていない（`.skip`・固定待ち・`force: true` が無い）ことを確かめる。`binding-tests.md` の観点の数と、ケースが覆わない安全の観点を見る |
 
 **ゲート**: ⚙ `angular-device-check --record` がエラー 0。⚙ `angular-test-integrity` センサーの指摘 0。👁 6-6。
 
@@ -265,7 +274,7 @@ code-generation の計画では、skill device-gui-angular12-impl に従って�
 | 手順 | 誰 | 内容 |
 | --- | --- | --- |
 | 7-3 | 🤖 | ファイルの塊ごとに実装し、そのたびにアプリ用 Node で `ng build`・lint・`ng test --watch=false --code-coverage` を緑まで回す（閾値 80/70/80/80） |
-| 7-4 | 🤖 | テンプレートに UI Bindings の全 `data-ui-id` を付ける（ゲートで Level 4 が確かめる） |
+| 7-4 | 🤖 | テンプレートに UI Bindings の全 `data-ui-id` を付ける（ゲートで Level 4 が確かめる）。単体テストは `binding-tests.md` の `component`・`both` の観点を 1 観点 1 つの `it()`（題名は `BT-…` から）にし、`aidlc angular-binding-tests … --specs src --specs acceptance` をエラー 0 にする（安全の観点がケースにもスペックにも無いとエラー） |
 | 7-5 | 🤖 | skill `device-gui-review`: 別のコンテキスト（サブエージェント）で、差分を UI Bindings・装置モデルと突き合わせる反証レビューを行い、指摘を直す |
 | 7-6 | 👤 | 実装ゲート: `enabledWhen` が UI Bindings どおり、非常停止の経路にガードが無い。Reuse / Append-only は下の ⚙ が確かめる |
 
@@ -273,6 +282,7 @@ Append-only のファイル（`app-routing.module.ts`・共通モジュール）
 既存の画面への波及を読む範囲が絞れます（テンプレートからの参照はグラフに無いので、セレクタ検索も併用）。
 
 **ゲート**: ⚙ ビルド・lint・単体テスト・カバレッジが緑、`angular-test-integrity` と `angular-ui-bindings`（Level 4）の指摘 0。
+⚙ `aidlc angular-binding-tests --specs` がエラー 0、CI の雛形（`bash docs/device-gui/ci/device-gui-checks.sh`）がエラー 0。
 ⚙ `aidlc angular-boundary-check --base <P7 を始める前のコミット>` がエラー 0（Reuse の変更 0 件、Append-only の削除行 0。読むだけで、戻しはしない）。👁 7-2・7-6。
 
 ---
@@ -305,7 +315,24 @@ Append-only のファイル（`app-routing.module.ts`・共通モジュール）
 | 9-3 | 👤 | 実機（または試作機）で、全 `SAF-*` を目視で確かめる（扉を開けて押せないこと、非常停止が即座に効くこと、通信を抜いて途絶表示が出ること） |
 | 9-4 | 👤 | 記録表に結果と署名を残し、リリースを判断する。PR をマージする |
 
-**仕様が変わったとき**: 要件・デザイン・OpenAPI・装置モデル・ケースのどれかを直したら、P2 の DoR から流し直します。AI-DLC では、変更した入力を伝えて、該当する段に戻ります（人は任意の段に戻れます）。
+**仕様が変わったとき**: 要件・デザイン・OpenAPI・装置モデル・対応表・ケースのどれかを直したら、P2 の DoR から流し直します。
+デザイナーが HTML を差し替えたときは、skill `device-gui-design-ui-ids` の手順 B で ID を付け直し、対応表との食い違いを `angular-bindings-check` で出してから決めます。
+対応表が変わると観点の ID も変わることがあります。`angular-binding-tests --specs` が、もう無い観点を名乗るテストを警告で示します。AI-DLC では、変更した入力を伝えて、該当する段に戻ります（人は任意の段に戻れます）。
+
+---
+
+## CI で検査を走らせ続ける
+
+キットは `docs/device-gui/ci/device-gui-checks.sh` を置きます。OpenAPI・デザインの ID・対応表の双方向の網羅・受け入れケース・装置モデル・テストの観点の 6 つを順に走らせ、
+どれか 1 つでもエラーなら終了コード 1 にします（まだ無い入力の段は飛ばす）。GitHub Actions の例 `device-gui-checks.yml` を `.github/workflows/` に写し、AI-DLC の導入の段を埋めて使います。
+
+| いつから | 走らせ方 |
+| --- | --- |
+| P2 の後（入力が揃った） | `DEVICE_GUI_SPECS= bash docs/device-gui/ci/device-gui-checks.sh`（スペックはまだ無いので観点の照合は受け入れケースだけ） |
+| P7 の後（単体テスト・E2E がある） | `bash docs/device-gui/ci/device-gui-checks.sh`（既定で `src` と `e2e` のスペックを照合。`acceptance/` を使うなら `DEVICE_GUI_SPECS="src acceptance"`） |
+
+CI が止めるもの: 押せるのに ID の無い要素、対応の無いボタン・入力、どの要素からも呼ばれない操作、状態条件や確認ダイアログの欠けた安全操作、
+条件の付いた非常停止、残っている `x-review`、テストのどこにも無い安全の観点。
 
 ---
 

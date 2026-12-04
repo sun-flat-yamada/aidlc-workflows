@@ -16,7 +16,8 @@
 //   3. the UI Bindings tables (a restricted command is called only from an element
 //      gated by `enabledWhen` on `device.`; a confirmed command has a confirm
 //      dialog with confirming and cancelling elements; the emergency command is
-//      not gated; every command is bound or marked `ui: none`)
+//      not gated; every command is bound or marked `ui: none`; a table still
+//      carrying `x-review` marks is a draft)
 //   4. the converted acceptance cases (`angular-acceptance-cases.json`): every
 //      safety rule is verified by a case; every command is asserted by a case's
 //      expected request)
@@ -57,7 +58,7 @@ export interface DeviceModel {
   stateSource: { call: string; path?: string; poll?: string } | null;
   commands: Map<string, DeviceCommand>;
   safety: Map<string, { kind: string; statement: string; requirements: string[] }>;
-  errors: Map<string, { http: string[]; message?: string }>;
+  errors: Map<string, { http: string[]; codes: string[]; message?: string }>;
 }
 
 export interface BindingsTable {
@@ -331,7 +332,7 @@ function readModel(raw: unknown, err: (where: string, message: string) => void, 
         for (const code of http) if (!/^[1-5]\d\d$/.test(code)) err(`${at}.http`, `"${code}" is not an HTTP status`);
         if (kind !== "default" && http.length === 0) warn(at, "no HTTP status maps to this kind");
         if (typeof e.message !== "string" || !e.message.trim()) warn(`${at}.message`, "no message text: the screen will have none to copy verbatim");
-        model.errors.set(kind, { http, message: typeof e.message === "string" ? e.message : undefined });
+        model.errors.set(kind, { http, codes: (Array.isArray(e.codes) ? e.codes : []).map(String), message: typeof e.message === "string" ? e.message : undefined });
       }
   }
   if (isObj(raw.timing))
@@ -344,6 +345,15 @@ function readModel(raw: unknown, err: (where: string, message: string) => void, 
   }
   if (![...model.commands.values()].some((c) => c.priority === "emergency")) warn("commands", "no command has `priority: emergency`; say in a comment why the device has no emergency stop from the GUI");
   return model;
+}
+
+/** `/api/v1/runs/{id}` as a pattern for request paths, with or without a server prefix. */
+export function pathPattern(path: string): RegExp {
+  const body = path
+    .split(/(\{[^}]+\})/)
+    .map((part) => (/^\{[^}]+\}$/.test(part) ? "[^/]+" : part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")))
+    .join("");
+  return new RegExp(`(^|/)${body.replace(/^\//, "")}$`);
 }
 
 function caseText(c: NonNullable<CasesFile["cases"]>[number]): string {
@@ -431,6 +441,7 @@ export function checkDevice(input: DeviceCheckInput): DeviceCheckOutput {
         err(table.file, "no `screens:` map in the UI Bindings table");
         continue;
       }
+      for (const m of reviewMarks(table.raw, table.file)) err(`${table.file}: ${m.where}`, `the UI Bindings are still a draft here (x-review): ${m.question}`);
       for (const [screenId, s] of Object.entries(table.raw.screens)) {
         if (!isObj(s)) continue;
         const elements = isObj(s.elements) ? s.elements : {};
@@ -511,7 +522,7 @@ export function checkDevice(input: DeviceCheckInput): DeviceCheckOutput {
     }
     for (const cmd of model.commands.values()) {
       if (!uses.has(cmd.operationId) && cmd.priority === "emergency") err(`commands.${cmd.operationId}`, "no screen element sends the emergency command");
-      else if (!uses.has(cmd.operationId) && cmd.ui !== "none") warn(`commands.${cmd.operationId}`, "no screen element calls it; bind it, or mark it `ui: none` and say why");
+      else if (!uses.has(cmd.operationId) && cmd.ui !== "none") err(`commands.${cmd.operationId}`, "no screen element calls it; bind it, or mark it `ui: none` and say why");
     }
     if (model.stateSource && !stateShown) warn("state.source", `no element shows the device state (source.call: ${model.stateSource.call})`);
   }

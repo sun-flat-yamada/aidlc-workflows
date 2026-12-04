@@ -67,6 +67,12 @@ description: Use when drafting test-first acceptance cases (perspectives, condit
    aidlc angular-device-check docs/device-gui/device/device-model.yaml --cases .aidlc-tmp/cases/angular-acceptance-cases.json
    ```
 3. 変換の警告（使われない条件・項目の無い観点・手順の無い項目）と、`SAF-*` の取りこぼし（Level 4 のエラー）を 0 にしてから人に出す。
+4. 対応表（I-10）があれば、対応表から作るテストの観点のうち、どれをケースが覆うかを表にして添える（**none** の安全の観点は、
+   単体テスト・E2E が P6・P7 で覆う。テスト担当が受け入れケースでも確かめたいものを選べるように）。
+   ```bash
+   aidlc angular-binding-tests docs/device-gui/bindings/*.ui-bindings.yaml --model docs/device-gui/device/device-model.yaml \
+     --cases .aidlc-tmp/cases/angular-acceptance-cases.json --out .aidlc-tmp/cases
+   ```
 
 ## 守ること
 

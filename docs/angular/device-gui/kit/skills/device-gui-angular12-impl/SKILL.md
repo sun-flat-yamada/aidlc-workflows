@@ -74,13 +74,21 @@ npx ng test --watch=false --browsers=ChromeHeadless --code-coverage
 ## 単体テスト
 
 - `<name>.spec.ts` を隣に置く。要素は `[data-ui-id="…"]` で選ぶ。HTTP は `HttpTestingController`。
-- 各 API 呼び出しについて、成功・UI Bindings の各エラー種別・その後の画面状態。各 `enabledWhen`（許される状態・許されない状態・`stale`・`sending`）。ポーリングの開始と停止（`fakeAsync`・`tick`・`discardPeriodicTasks`）。
-- 受け入れケースに対応するテストはタイトルにケース ID を入れる。
+- 何を確かめるかは、対応表から作ったテストの観点 `binding-tests.md`（`aidlc angular-binding-tests`。P6 で作る）が正本。
+  `level` が `component`・`both` の観点を、**1 観点 1 つの `it()`** にし、タイトルの先頭に観点の ID を入れる（`it('BT-start-button-not-in-running: 運転中は運転開始を押せず送らない', ...)`）。
+  観点に無いことも確かめてよいが、観点を飛ばさない。
+- 中身の目安: 各 API 呼び出しの成功・各エラー種別・その後の画面状態。各 `enabledWhen`（許される状態・許されない状態・`stale`・`sending`）。ポーリングの開始と停止（`fakeAsync`・`tick`・`discardPeriodicTasks`）。
+- 受け入れケースに対応するテストはタイトルにケース ID も入れる。
+- 書いたら観点の網羅を確かめる。安全に関わる観点（`Safety` 列に `SAF-*` か `allowedIn`）が、受け入れケースにもスペックにも無いとエラーになる。
+  ```bash
+  aidlc angular-binding-tests docs/device-gui/bindings/*.ui-bindings.yaml --model docs/device-gui/device/device-model.yaml \
+    --cases <record>/construction/build-and-test/angular-acceptance-cases.json --specs src --specs acceptance --out <unit の code-generation>/
+  ```
 - カバレッジ 80/70/80/80 を下げない。`.skip`・`fit`・`xit` を使わない。
 
 ## 終わりの条件
 
-- ビルド・lint・単体テスト・カバレッジが緑。
+- ビルド・lint・単体テスト・カバレッジが緑。`aidlc angular-binding-tests … --specs` がエラー 0。
 - `aidlc angular-boundary-check --base <P7 を始める前のコミット>` がエラー 0（Reuse のファイルの変更が無く、Append-only のファイルは追加行だけ）。
 - 差分に `standalone:`・`inject(`・`signal(`・`@if (`・`input(`・`provideHttpClient` が無い。
 - skill `device-gui-review` の反証レビューの指摘を片付けた。

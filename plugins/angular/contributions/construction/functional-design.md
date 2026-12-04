@@ -63,6 +63,18 @@ Rules for the section:
 - When inputs disagree, this table decides behaviour, the mock-up decides
   presentation and the contract decides the wire format; record the
   disagreement under the Unit's assumptions rather than choosing silently.
+- When the team already keeps the table in a file of its own (for example
+  `docs/device-gui/bindings/<screen>.ui-bindings.yaml`, drafted from the
+  mock-up, the contract and the device model and confirmed by people), do not
+  copy it: the section's yaml block holds only `bindingsFile: <that file>`
+  (project-relative), and every check reads the file through it. Change the
+  behaviour in that file, not here. A table that still carries `x-review` marks
+  is a draft and fails the checks until people answer them.
+- Every pressable element of the mock-up has a `data-ui-id` (or
+  `data-ui-ignore="<reason>"` when it is not part of the screen); a button has
+  an `on` event. Each operation the contract names is called by some screen
+  element, or listed under `unbound: { <operationId>: "<reason>" }`; check every
+  table at once with `{{INVOKE}} angular-bindings-check <tables>... --coverage`.
 - Use `functional-spec.md` for the state machine prose; this table names the
   same states, it does not redefine them.
 - When the screen drives a device and the team wrote a device model (the
@@ -85,6 +97,7 @@ Unit on `functional-spec.md`): it reads the `## UI Bindings` table of this
 Unit's `frontend-components.md` and checks it against itself (ids, states,
 transitions), the contract (`apiSpecs:` files or the OpenAPI blocks of
 `contract-summary.md`: operation ids, request fields, response paths) and each
-screen's mock-up (`data-ui-id`). A Unit without the table passes; a level whose
+screen's mock-up (`data-ui-id`; a pressable element with no id is an error). It
+follows a `bindingsFile:` pointer. A Unit without the table passes; a level whose
 counterpart is missing is listed as not checked. Run it on demand with
 `{{INVOKE}} angular-bindings-check <path to frontend-components.md>`.

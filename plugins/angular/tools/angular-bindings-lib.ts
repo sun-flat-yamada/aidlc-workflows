@@ -1,18 +1,24 @@
 // angular-bindings-lib.ts — the UI Bindings check (angular plugin).
 //
-// Reads the `## UI Bindings` YAML table of a Unit's frontend-components.md and
-// checks it in levels, each run only when its counterpart is found:
+// Reads a UI Bindings table (the screen-to-API binding file
+// `docs/device-gui/bindings/<screen>.ui-bindings.yaml`, or the `## UI Bindings`
+// YAML block of a Unit's frontend-components.md, which may point at that file
+// with `bindingsFile:` so the table has one source) and checks it in levels,
+// each run only when its counterpart is found:
 //   1. the table itself (shape, ids, states and transitions)
 //   2. the API contract (OpenAPI files the table names, or the OpenAPI blocks of
 //      contract-summary.md)
 //   3. the mock-up HTML each screen names (`data-ui-id`)
 //   4. the generated templates (`data-ui-id` / `uiId`), at Code Generation
 // A level whose counterpart is missing is reported under `not_checked`, never as
-// a failure. Ported from an Angular AI-DLC SDK's input gate; YAML via the
+// a failure. A table drafted by an agent carries `x-review` marks (the same marks
+// as an OpenAPI draft); each open mark is an error until a person answers it. Ported from an Angular AI-DLC SDK's input gate; YAML via the
 // built-in Bun.YAML, so the tool stays dependency-free. Self-contained (a
 // plugin tool must not import a core tool).
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, relative } from "node:path";
+import { reviewMarks } from "./angular-openapi-lib.ts";
+import { describe as describeElement, isInteractive, parseHtml, reportIds } from "./angular-ui-ids-lib.ts";
 
 export interface Finding {
   level: "error" | "warning";
@@ -72,6 +78,51 @@ export function extractBindingsYaml(markdown: string): string | null {
 
 export function parseYaml(text: string): unknown {
   return Bun.YAML.parse(text);
+}
+
+export interface LoadedTable {
+  raw: unknown;
+  /** The file the table was read from (the bindings file when a Markdown block points at one). */
+  file: string;
+  /** The Markdown file that pointed at `file` with `bindingsFile:`, when it did. */
+  via?: string;
+}
+
+/**
+ * The UI Bindings table of a file: a bindings YAML/JSON file, or the `## UI Bindings`
+ * block of a Markdown file, following a block that holds only `bindingsFile: <path>`
+ * (resolved against the project, then against the Markdown file's folder).
+ * Null when a Markdown file has no `## UI Bindings` section; a message on any other problem.
+ */
+export function loadBindings(path: string, projectDir: string): LoadedTable | string | null {
+  const rel = (p: string) => relative(projectDir, p).split("\\").join("/") || p;
+  let text: string;
+  try {
+    text = readFileSync(path, "utf-8");
+  } catch {
+    return `${rel(path)}: not found`;
+  }
+  const md = path.endsWith(".md");
+  const yaml = md ? extractBindingsYaml(text) : text;
+  if (yaml === null) return null;
+  if (!yaml.trim()) return `${rel(path)}: the \`## UI Bindings\` section has no \`\`\`yaml block`;
+  let raw: unknown;
+  try {
+    raw = path.endsWith(".json") ? JSON.parse(yaml) : parseYaml(yaml);
+  } catch (e) {
+    return `${rel(path)}: the UI Bindings yaml does not parse: ${e instanceof Error ? e.message : String(e)}`;
+  }
+  if (!isObj(raw) || !("bindingsFile" in raw)) return { raw, file: path };
+  if (!md) return `${rel(path)}: bindingsFile belongs in the \`## UI Bindings\` block of frontend-components.md; this file is the table itself`;
+  const target = raw.bindingsFile;
+  if (Object.keys(raw).length !== 1) return `${rel(path)}: a block with bindingsFile holds nothing else (the table has one source: write it in the bindings file)`;
+  if (typeof target !== "string" || !target.trim()) return `${rel(path)}: bindingsFile must be one path, such as docs/device-gui/bindings/<screen>.ui-bindings.yaml`;
+  const file = firstExisting(isAbsolute(target) ? [target] : [join(projectDir, target), join(dirname(path), target)]);
+  if (!file) return `${rel(path)}: bindingsFile ${target} not found`;
+  if (file.endsWith(".md")) return `${rel(path)}: bindingsFile ${target} is a Markdown file; point at the bindings file itself (.yaml or .json)`;
+  const inner = loadBindings(file, projectDir);
+  if (inner === null || typeof inner === "string") return inner ?? `${rel(path)}: bindingsFile ${target} has no table`;
+  return { raw: inner.raw, file: inner.file, via: path };
 }
 
 // --- OpenAPI ----------------------------------------------------------------
@@ -228,10 +279,12 @@ export function openApiBlocks(markdown: string): unknown[] {
 
 // --- HTML -------------------------------------------------------------------
 
-/** `data-ui-id` values in document order, duplicates kept, comments ignored. */
+/** `data-ui-id` values of a design HTML in document order, duplicates kept; read by the same parser as `aidlc angular-ui-ids`. */
 export function extractUiIds(html: string): string[] {
-  const text = html.replace(/<!--[\s\S]*?-->/g, "");
-  return [...text.matchAll(/data-ui-id\s*=\s*["']([^"']+)["']/g)].map((m) => m[1]);
+  return parseHtml(html).flatMap((el) => {
+    const id = el.attrs.get("data-ui-id");
+    return id === undefined ? [] : [id];
+  });
 }
 
 /** ui-ids in Angular templates and inline templates: `data-ui-id="x"` or a `uiId="x"` input. */
@@ -282,6 +335,8 @@ export interface Context {
   projectDir: string;
   bindingsFile: string;
   recordDir: string | null;
+  /** Several tables are checked together (`--coverage`): an operation no table uses is reported once, by the caller. */
+  coverage?: boolean;
 }
 
 // --- The check --------------------------------------------------------------
@@ -289,15 +344,26 @@ export interface Context {
 export interface Bindings {
   screens: Record<string, Obj>;
   apiSpecs: string[];
+  /** Operations the table leaves unbound on purpose, with the reason. */
+  unbound: Record<string, string>;
 }
 
-export function checkBindings(raw: unknown, ctx: Context): { result: CheckResult; bindings: Bindings | null; operations: Map<string, Operation> } {
+export interface BindingsCheck {
+  result: CheckResult;
+  bindings: Bindings | null;
+  operations: Map<string, Operation>;
+  /** operationIds some element or onEnter of the table calls. */
+  used: Set<string>;
+}
+
+export function checkBindings(raw: unknown, ctx: Context): BindingsCheck {
   const findings: Finding[] = [];
   const checked: string[] = [];
   const notChecked: string[] = [];
   const err = (where: string, message: string) => findings.push({ level: "error", where, message });
   const warn = (where: string, message: string) => findings.push({ level: "warning", where, message });
   const operations = new Map<string, Operation>();
+  const used = new Set<string>();
   const done = () => {
     const errors = findings.filter((f) => f.level === "error");
     return {
@@ -313,9 +379,26 @@ export function checkBindings(raw: unknown, ctx: Context): { result: CheckResult
   // Level 1: the table itself.
   if (!isObj(raw) || !isObj(raw.screens)) {
     err("UI Bindings", "the yaml block needs a `screens:` map");
-    return { result: done(), bindings: null, operations };
+    return { result: done(), bindings: null, operations, used };
   }
-  const bindings: Bindings = { screens: {}, apiSpecs: strings(raw.apiSpecs) };
+  const tableFile = relative(ctx.projectDir, ctx.bindingsFile).split("\\").join("/") || ctx.bindingsFile;
+  for (const m of reviewMarks(raw, tableFile))
+    err(`${tableFile}: ${m.where}`, `still marked for review (x-review)${m.safety ? " [safety]" : ""}: ${m.question}`);
+  const unbound: Record<string, string> = {};
+  if (raw.unbound !== undefined) {
+    if (!isObj(raw.unbound)) err("unbound", "must map operationIds to the reason they have no screen element");
+    else
+      for (const [op, why] of Object.entries(raw.unbound)) {
+        if (typeof why !== "string" || !why.trim()) err(`unbound.${op}`, "say why the operation has no screen element");
+        else unbound[op] = why;
+      }
+  }
+  const bindings: Bindings = { screens: {}, apiSpecs: strings(raw.apiSpecs), unbound };
+  const misplacedMark = (key: string, at: string) => {
+    if (!key.startsWith("x-")) return false;
+    err(at, `${key} belongs on a screen or an element, not among their ids (put it inside the screen or element it is about)`);
+    return true;
+  };
   const allIds = new Map<string, string>();
   const checkOutcome = (o: unknown, at: string, states: Set<string>) => {
     if (o === undefined) return;
@@ -342,6 +425,7 @@ export function checkBindings(raw: unknown, ctx: Context): { result: CheckResult
   };
   for (const [screenId, s] of Object.entries(raw.screens)) {
     const where = (suffix = "") => `screens.${screenId}${suffix}`;
+    if (misplacedMark(screenId, where())) continue;
     if (!ID.test(screenId)) err(where(), "screen id must be kebab-case");
     if (!isObj(s)) {
       err(where(), "must be a map");
@@ -358,6 +442,7 @@ export function checkBindings(raw: unknown, ctx: Context): { result: CheckResult
     const elements = isObj(s.elements) ? s.elements : {};
     if (!isObj(s.elements)) err(where(".elements"), "declare the screen's elements");
     for (const id of [...Object.keys(elements), ...strings(s.static)]) {
+      if (misplacedMark(id, where(`.elements.${id}`))) continue;
       if (!ID.test(id)) err(where(`.elements.${id}`), "ui-id must be kebab-case");
       const other = allIds.get(id);
       if (other && other !== screenId) err(where(`.elements.${id}`), `ui-id "${id}" is also used by screen ${other}; ui-ids are unique across screens`);
@@ -365,6 +450,7 @@ export function checkBindings(raw: unknown, ctx: Context): { result: CheckResult
     }
     for (const [elId, el] of Object.entries(elements)) {
       const at = where(`.elements.${elId}`);
+      if (elId.startsWith("x-")) continue;
       if (!isObj(el)) {
         err(at, "must be a map");
         continue;
@@ -386,8 +472,8 @@ export function checkBindings(raw: unknown, ctx: Context): { result: CheckResult
           }
       }
       if (el.kind === "indicator" && !el.source && !el.map) warn(at, "indicator without source or map");
-      if (el.kind === "button" && !el.on) warn(at, 'button without an "on" event');
-      if ((el.kind === "input" || el.kind === "toggle" || el.kind === "select") && !el.bind) warn(at, `${el.kind} without "bind"`);
+      if (el.kind === "button" && !el.on) err(at, 'a button with no "on" event: bind what pressing it does (call an operation, confirm, cancel or change the screen state)');
+      if ((el.kind === "input" || el.kind === "toggle" || el.kind === "select") && !el.bind && !el.on) err(at, `${el.kind} with no "bind" and no "on" event: bind where its value goes`);
     }
   }
   checked.push("table");
@@ -420,7 +506,7 @@ export function checkBindings(raw: unknown, ctx: Context): { result: CheckResult
   if (operations.size === 0) notChecked.push("contract (no apiSpecs and no OpenAPI block in contract-summary.md)");
   else {
     checked.push("contract");
-    const used = new Set<string>();
+    for (const op of Object.keys(unbound)) if (!operations.has(op)) err(`unbound.${op}`, `operationId "${op}" is not in the contract`);
     const checkCall = (a: unknown, at: string) => {
       if (!isObj(a) || typeof a.call !== "string") return;
       used.add(a.call);
@@ -458,9 +544,11 @@ export function checkBindings(raw: unknown, ctx: Context): { result: CheckResult
         for (const [event, a] of Object.entries(isObj(el.on) ? el.on : {})) checkCall(a, `${at}.on.${event}`);
       }
     }
-    for (const op of operations.values()) {
-      if (!used.has(op.operationId) && !op.shared) warn(op.source, `operationId "${op.operationId}" (${op.method} ${op.path}) is not bound to any screen of this Unit`);
-    }
+    for (const op of Object.keys(unbound)) if (used.has(op)) err(`unbound.${op}`, `${op} is listed as unbound but an element calls it`);
+    if (!ctx.coverage)
+      for (const op of operations.values()) {
+        if (!used.has(op.operationId) && !op.shared && !(op.operationId in unbound)) warn(op.source, `operationId "${op.operationId}" (${op.method} ${op.path}) is not bound to any screen of this Unit`);
+      }
   }
 
   // Level 3: the mock-up HTML.
@@ -477,11 +565,19 @@ export function checkBindings(raw: unknown, ctx: Context): { result: CheckResult
       continue;
     }
     checked.push(`design of ${screenId}`);
-    const htmlIds = extractUiIds(readFileSync(file, "utf-8"));
+    const html = readFileSync(file, "utf-8");
+    const htmlIds = extractUiIds(html);
     for (const d of new Set(htmlIds.filter((x, i) => htmlIds.indexOf(x) !== i))) err(s.design, `duplicate data-ui-id="${d}"`);
     const declared = new Set([...Object.keys(isObj(s.elements) ? s.elements : {}), ...strings(s.static)]);
     for (const h of new Set(htmlIds)) if (!declared.has(h)) err(s.design, `data-ui-id="${h}" is neither bound in elements nor listed in static`);
     for (const e of declared) if (!htmlIds.includes(e)) err(`screens.${screenId}.elements.${e}`, `no data-ui-id="${e}" in ${s.design}`);
+    for (const m of reportIds(html).missing)
+      err(s.design, `${describeElement(m)} can be pressed or typed into but has no data-ui-id: give it one and bind it (aidlc angular-ui-ids ${s.design} --assign ${m.n}=<ui-id>), or mark it data-ui-ignore="<reason>"`);
+    const staticIds = new Set(strings(s.static));
+    for (const el of parseHtml(html)) {
+      const id = el.attrs.get("data-ui-id");
+      if (id && staticIds.has(id) && isInteractive(el)) err(`screens.${screenId}.static`, `${id} can be pressed or typed into; bind it under elements instead of listing it in static`);
+    }
   }
 
   // Requirement ids (warning only).
@@ -494,7 +590,7 @@ export function checkBindings(raw: unknown, ctx: Context): { result: CheckResult
       }
     }
   }
-  return { result: done(), bindings, operations };
+  return { result: done(), bindings, operations, used };
 }
 
 /** Every ui-id a table binds or lists as static. */
@@ -551,7 +647,7 @@ export function checkTemplates(bindings: Bindings, projectDir: string, knownIds:
 }
 
 /** ui-ids of every Unit's table in the record (for templates and acceptance cases). */
-export function allRecordUiIds(recordDir: string): { ids: Set<string>; tables: number } {
+export function allRecordUiIds(recordDir: string, projectDir = process.env.AIDLC_PROJECT_DIR ?? process.cwd()): { ids: Set<string>; tables: number } {
   const ids = new Set<string>();
   let tables = 0;
   const construction = join(recordDir, "construction");
@@ -564,16 +660,11 @@ export function allRecordUiIds(recordDir: string): { ids: Set<string>; tables: n
   for (const unit of units) {
     const file = join(construction, unit, "functional-design", "frontend-components.md");
     if (!existsSync(file)) continue;
-    const yaml = extractBindingsYaml(readFileSync(file, "utf-8"));
-    if (!yaml) continue;
-    try {
-      const raw = parseYaml(yaml);
-      if (!isObj(raw) || !isObj(raw.screens)) continue;
-      tables++;
-      for (const id of boundUiIds({ screens: raw.screens as Record<string, Obj>, apiSpecs: [] })) ids.add(id);
-    } catch {
-      // An unparsable table is reported by its own Unit's check.
-    }
+    // An unreadable or unparsable table is reported by its own Unit's check.
+    const t = loadBindings(file, projectDir);
+    if (!t || typeof t === "string" || !isObj(t.raw) || !isObj(t.raw.screens)) continue;
+    tables++;
+    for (const id of boundUiIds({ screens: t.raw.screens as Record<string, Obj>, apiSpecs: [], unbound: {} })) ids.add(id);
   }
   return { ids, tables };
 }

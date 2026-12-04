@@ -52,7 +52,7 @@ npx ng test --watch=false --browsers=ChromeHeadless
 ```bash
 aidlc doctor
 aidlc engine plugin list          # angular と codebase-atlas が有効
-aidlc --help                      # angular-env / angular-mcp / angular-cases / angular-bindings-check / angular-openapi-check / angular-device-check / atlas-graph
+aidlc --help                      # angular-env / angular-mcp / angular-cases / angular-bindings-check / angular-openapi-check / angular-device-check / angular-ui-ids / angular-binding-tests / atlas-graph
 aidlc angular-env                 # Angular 12・TypeScript 4.2〜4.3・Node ^12.14.0 || ^14.15.0、使える API、テストとリントの道具
 ```
 
@@ -147,8 +147,8 @@ bash <aidlc-fork>/docs/angular/device-gui/kit/install.sh /path/to/your-device-gu
 
 | 配置先（対象リポジトリ内） | 中身 | 上書き |
 | --- | --- | --- |
-| `.claude/skills/device-gui-*/SKILL.md`（ホストごとの場所は [06 §2](06-skills-and-prompts.ja.md#install-per-host)。`--host claude,copilot` のように複数、`--host all` で全部、`--skills-dir <dir>` で任意の場所） | 12 個の skills | 既存は上書きしない（`--force` で上書き） |
-| `docs/device-gui/` | インプットの雛形（I-01〜I-09）と `README.md`（入力の一覧と準備完了の記録） | 既存は上書きしない |
+| `.claude/skills/device-gui-*/SKILL.md`（ホストごとの場所は [06 §2](06-skills-and-prompts.ja.md#install-per-host)。`--host claude,copilot` のように複数、`--host all` で全部、`--skills-dir <dir>` で任意の場所） | 13 個の skills | 既存は上書きしない（`--force` で上書き） |
+| `docs/device-gui/` | インプットの雛形（I-01〜I-10）、CI の雛形（`ci/`）と `README.md`（入力の一覧と準備完了の記録） | 既存は上書きしない |
 | `docs/device-gui/prompts/` | 工程 P0〜P9 の依頼文 | 既存は上書きしない |
 
 `install.sh` は対象の `src/`・`package.json`・`angular.json` に触れません。何を置いたかを最後に一覧で出します。
