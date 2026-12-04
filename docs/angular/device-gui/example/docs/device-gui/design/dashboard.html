@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <title>運転ダッシュボード（デザイン）</title>
+  <link rel="stylesheet" href="dashboard.css">
+</head>
+<body>
+<!-- 静的なデザイン。data-ui-id は「実装が再現し、テストが指す要素」にだけ付ける。
+     繰り返す要素（警報の行）は代表の 1 行だけに付け、2 行目以降には付けない。
+     ダイアログは表示状態のサンプルとして末尾に置く（実装では条件付きで出す）。 -->
+<main class="dash" data-ui-id="dashboard-page">
+  <header class="dash__header">
+    <h1 class="dash__title">運転ダッシュボード</h1>
+    <span class="badge badge--idle" data-ui-id="device-state-badge">待機中</span>
+    <span class="door door--closed" data-ui-id="door-indicator">扉: 閉</span>
+  </header>
+
+  <div class="banner banner--stale" data-ui-id="stale-banner">通信が途絶えています</div>
+
+  <section class="panel panel--status">
+    <div class="metric">
+      <span class="metric__label">槽内温度</span>
+      <span class="metric__value" data-ui-id="chamber-temp">25.0 ℃</span>
+    </div>
+    <form class="setpoint">
+      <label class="setpoint__label" for="sp">設定温度</label>
+      <input id="sp" class="setpoint__input" type="number" inputmode="numeric" value="40" data-ui-id="setpoint-input">
+      <span class="setpoint__unit">℃</span>
+      <button type="button" class="btn btn--secondary" data-ui-id="setpoint-apply-button">適用</button>
+      <p class="field-error" data-ui-id="setpoint-error">設定温度は 20〜80 ℃ の整数で入力してください。</p>
+    </form>
+  </section>
+
+  <section class="panel panel--commands">
+    <button type="button" class="btn btn--primary" data-ui-id="start-button">運転開始</button>
+    <button type="button" class="btn" data-ui-id="pause-button">一時停止</button>
+    <button type="button" class="btn" data-ui-id="resume-button">再開</button>
+    <button type="button" class="btn btn--warn" data-ui-id="stop-button">停止</button>
+    <button type="button" class="btn btn--estop" data-ui-id="estop-button">非常停止</button>
+  </section>
+
+  <p class="message" data-ui-id="message-area">扉が開いています。扉を閉めてから操作してください。</p>
+
+  <section class="panel panel--alarms">
+    <h2 class="panel__title">発生中の警報</h2>
+    <ul class="alarms" data-ui-id="alarm-list">
+      <li class="alarm alarm--critical" data-ui-id="alarm-row">
+        <span class="alarm__code">A-102</span><span class="alarm__msg">槽内温度上限</span><span class="alarm__time">10:42:05</span>
+      </li>
+      <li class="alarm alarm--warning">
+        <span class="alarm__code">W-007</span><span class="alarm__msg">フィルタ交換時期</span><span class="alarm__time">09:15:30</span>
+      </li>
+    </ul>
+    <p class="alarms__empty" data-ui-id="alarm-empty">発生中の警報はありません</p>
+    <button type="button" class="btn btn--secondary" data-ui-id="alarm-ack-button">すべて確認</button>
+  </section>
+
+  <div class="dialog" role="dialog" data-ui-id="start-confirm">
+    <p class="dialog__text">運転を開始しますか？</p>
+    <button type="button" class="btn btn--primary" data-ui-id="start-confirm-ok">実行</button>
+    <button type="button" class="btn" data-ui-id="start-confirm-cancel">キャンセル</button>
+  </div>
+  <div class="dialog" role="dialog" data-ui-id="stop-confirm">
+    <p class="dialog__text">運転を停止しますか？</p>
+    <button type="button" class="btn btn--warn" data-ui-id="stop-confirm-ok">実行</button>
+    <button type="button" class="btn" data-ui-id="stop-confirm-cancel">キャンセル</button>
+  </div>
+</main>
+</body>
+</html>

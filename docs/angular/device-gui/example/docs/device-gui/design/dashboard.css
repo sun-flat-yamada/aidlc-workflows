@@ -1,0 +1,33 @@
+/* デザイントークン。テストが値を確かめるものには (test) と書く */
+:root {
+  --dash-bg: #0f172a;
+  --dash-fg: #e2e8f0;
+  --state-idle: #64748b;
+  --state-running: #16a34a;      /* (test) 運転中の背景: rgb(22, 163, 74) */
+  --state-paused: #d97706;
+  --state-fault: #dc2626;        /* (test) 異常の背景: rgb(220, 38, 38) */
+  --door-open: #f59e0b;          /* (test) 扉: 開 の文字色: rgb(245, 158, 11) */
+  --estop: #b91c1c;
+  --touch-min: 56px;             /* タッチの最小寸法（panel-constraints.md） */
+}
+body { margin: 0; background: var(--dash-bg); color: var(--dash-fg); font-family: "Noto Sans JP", sans-serif; }
+.dash { width: 1280px; height: 800px; box-sizing: border-box; padding: 16px; display: grid; gap: 12px; grid-template-rows: auto auto 1fr auto 1fr; }
+.dash__header { display: flex; align-items: center; gap: 16px; }
+.dash__title { font-size: 24px; margin: 0; flex: 1; }
+.badge { padding: 6px 16px; border-radius: 999px; font-weight: 700; }
+.badge--idle { background: var(--state-idle); }
+.badge--running { background: var(--state-running); }
+.badge--paused { background: var(--state-paused); }
+.badge--fault { background: var(--state-fault); }
+.door--open { color: var(--door-open); font-weight: 700; }
+.banner--stale { background: var(--state-fault); padding: 8px 16px; font-weight: 700; }
+.panel { background: #1e293b; border-radius: 8px; padding: 16px; }
+.panel--commands { display: flex; gap: 12px; }
+.btn { min-width: 120px; min-height: var(--touch-min); font-size: 18px; border-radius: 8px; border: 0; }
+.btn:disabled { opacity: 0.4; }
+.btn--primary { background: var(--state-running); color: #fff; }
+.btn--warn { background: var(--state-paused); color: #fff; }
+.btn--estop { margin-left: auto; background: var(--estop); color: #fff; font-weight: 700; min-width: 180px; }
+.field-error { color: #fca5a5; margin: 4px 0 0; }
+.alarm--critical .alarm__code { color: var(--state-fault); }
+.dialog { position: fixed; inset: 30% 35%; background: #334155; padding: 24px; border-radius: 12px; }

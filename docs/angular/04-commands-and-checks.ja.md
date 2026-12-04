@@ -63,6 +63,26 @@ aidlc angular-cases <file.xlsx|.csv|.tsv|.json|.yaml|.md|.txt>... [--out <dir>] 
 - 各ケースには、あれば `perspective`（観点）・`conditions`（条件。観点から受け継いだもの＋ID で参照した条件を「`C-01: 本文`」に展開したもの）・`requirements`（要求 ID）が入ります。無いときは項目ごと出ないので、これらの列が無い既存の表から出るハッシュは変わりません。
 - 警告: どの項目からも参照されない条件定義、項目が 1 つも無い観点、手順の無い項目（テストファーストで手順が未記入のとき）を知らせます。
 
+### `aidlc angular-device-check`
+
+装置制御 GUI の**装置モデル**（`device-model.yaml`。装置の状態・コマンド・安全制約 `SAF-*`・エラー表・`timing`）を検査し、
+OpenAPI・`## UI Bindings`・受け入れケースまで安全制約がつながっているかを確かめます。書き方と使う工程は [装置制御 GUI の手順書](device-gui/README.ja.md) にあります。
+
+```bash
+aidlc angular-device-check <device-model.yaml> [--bindings <frontend-components.md>]... [--cases <angular-acceptance-cases.json>] [--record <record dir>] [--matrix <out.md>] [--json]
+```
+
+| オプション | 内容 |
+| --- | --- |
+| `--bindings <file>` | UI Bindings と突き合わせる（複数指定可）。コマンドを呼ぶ要素の `enabledWhen` が `allowedIn` と合うか、確認必須のコマンドに確認ダイアログと「実行」「キャンセル」があるか、非常停止にガードや確認が無いか |
+| `--cases <json>` | `angular-cases` が出した JSON と突き合わせる。すべての `SAF-*` を要求 ID に持つケースがあるか、各コマンドの要求を期待するケースがあるか |
+| `--record <dir>` | AI-DLC の記録から `construction/*/functional-design/frontend-components.md` と `construction/build-and-test/angular-acceptance-cases.json` を集める |
+| `--matrix <out.md>` | 安全制約 × コマンド × 画面要素 × ケースの追跡表（`safety-matrix.md`）を出力 |
+| `--json` | 検査結果を JSON 出力 |
+
+- 検査の段階: 装置モデル自体 → OpenAPI（モデルの `apiSpecs`）→ UI Bindings → 受け入れケース。渡したものまで検査し、`checked` に出します。
+- 終了コード: `0` = エラーなし / `1` = エラーあり / `2` = 引数エラー
+
 ### `aidlc atlas-graph`
 
 `codebase-atlas` プラグインのツールです。既存リポジトリのソースファイルを `graphify`（tree-sitter AST、LLM なし、オフライン）で独立カウントし、codekb の引用と網羅性を検証します。

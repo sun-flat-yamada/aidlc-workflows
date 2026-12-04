@@ -1,0 +1,49 @@
+# 装置モデル（I-04）: 装置担当が書き、安全の責任者が safety を承認する。AI は推測で埋めない。
+# 書き方: aidlc-workflows（fork/custom-for-angular）の docs/angular/device-gui/02-inputs.ja.md §6
+# 検査: aidlc angular-device-check docs/device-gui/device/device-model.yaml [--bindings <frontend-components.md>] [--cases <angular-acceptance-cases.json>] [--matrix <out.md>]
+# 雛形のままでは検査がエラーになります（<...> を埋めるまで先へ進めないため）。
+version: 1
+device: <device-id>
+apiSpecs: [docs/device-gui/api/<device>-api.openapi.yaml]
+
+state:
+  values: [<idle>, <running>, <fault>]            # 装置の状態（OpenAPI の enum と同じ綴り）
+  source: { call: <getDeviceStatus>, path: $.<state>, poll: <1s> }
+  staleAfter: <3s>
+
+transitions:
+  - { from: <idle>, to: <running>, by: <startRun> }      # by: コマンドの operationId か "event:<名前>"
+  - { from: "*", to: <fault>, by: "event:fault" }
+
+commands:                                         # キー = OpenAPI の operationId（装置を変える操作をすべて）
+  <startRun>:
+    allowedIn: [<idle>]                          # 許す装置状態。どれでもよければ any
+    confirm: required                            # required | none
+    safety: [SAF-001]
+    requirements: [<FR-xxx-01>]
+  <emergencyStop>:
+    allowedIn: any
+    priority: emergency                          # 非常停止だけ。確認を付けない
+
+safety:
+  SAF-001:
+    kind: <interlock>                            # interlock | confirm | limit | emergency | stale | permission | lockout | other
+    statement: <確かめられる 1 文。「〜のときは〜できない」>
+    requirements: [<FR-xxx-01>]
+  SAF-002:
+    kind: emergency
+    statement: 非常停止はどの状態でも 1 回の押下で確認なしに即座に送る
+  SAF-003:
+    kind: stale
+    statement: 状態を <3> 秒以上読めないときは通信途絶を表示し、非常停止以外の操作を無効にする
+  SAF-004:
+    kind: lockout
+    statement: コマンドの応答待ちの間は他のコマンドを送らない（非常停止を除く）
+
+errors:                                           # 画面の文言はここから一字一句そのまま使う
+  validation: { http: [400], message: "<文言>" }
+  busy: { http: [503], message: "<文言>" }
+  default: { message: "<文言>" }
+
+timing:
+  requestTimeout: <5s>

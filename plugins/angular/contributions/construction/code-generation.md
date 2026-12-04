@@ -57,7 +57,8 @@ Add to the delegation prompt:
   `list_projects` tool to find the workspace and the application or library
   the Unit belongs to, then `get_best_practices` with that workspace path (the
   guide that matches the installed Angular version, which wins over a general
-  rule where they differ). Without the server, the knowledge guide alone
+  rule where they differ; skip it when the server runs from a newer CLI than
+  the project's own Angular, because that guide is for a newer version). Without the server, the knowledge guide alone
   applies.
 - That after each file set it runs those build, lint and unit-test commands
   on that Node.js and repeats until all pass, without `.skip` / `.only`, lowered

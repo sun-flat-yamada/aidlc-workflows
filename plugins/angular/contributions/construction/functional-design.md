@@ -65,6 +65,18 @@ Rules for the section:
   disagreement under the Unit's assumptions rather than choosing silently.
 - Use `functional-spec.md` for the state machine prose; this table names the
   same states, it does not redefine them.
+- When the screen drives a device and the team wrote a device model (the
+  device states, the commands with the states each is allowed in, the safety
+  rules, the error table; for example `device-model.yaml`), the table follows
+  it: an element that calls a command allowed only in some device states has an
+  `enabledWhen` on `device.state`; a command the model marks `confirm: required`
+  has `confirm: { dialog: <ui-id>, message: "<verbatim text>" }` on its action
+  and elements whose `on.press` has `confirms: <element>` and
+  `cancels: <element>`; the emergency command is never disabled or confirmed.
+  Check it with
+  `{{INVOKE}} angular-device-check <device model> --bindings <this file>`
+  and settle every error before the gate; a model you think is wrong is put to
+  the person, not changed.
 
 ## fragment: in:Sensors
 

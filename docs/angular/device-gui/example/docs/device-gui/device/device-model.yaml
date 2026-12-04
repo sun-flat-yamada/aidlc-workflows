@@ -1,0 +1,103 @@
+# 装置モデル（I-04）: 人が定義し、AI は推測で埋めない。
+# 検査: aidlc angular-device-check docs/device-gui/device/device-model.yaml --bindings <frontend-components.md> --cases <angular-acceptance-cases.json>
+version: 1
+device: sample-process-unit
+apiSpecs: [docs/device-gui/api/device-api.openapi.yaml]
+
+# 装置の状態（画面の状態ではない）と、GUI がそれを読む場所
+state:
+  values: [idle, preparing, running, paused, stopping, fault, maintenance]
+  source: { call: getDeviceStatus, path: $.state, poll: 1s }
+  staleAfter: 3s            # 最後に読めてから 3 秒を超えたら表示は「古い」（SAF-004）
+
+# 装置側の状態遷移（テスト観点と実機確認の元。by はコマンドの operationId か event:<名前>）
+transitions:
+  - { from: idle, to: preparing, by: startRun }
+  - { from: preparing, to: running, by: "event:ready" }
+  - { from: running, to: paused, by: pauseRun }
+  - { from: paused, to: running, by: resumeRun }
+  - { from: [running, paused], to: stopping, by: stopRun }
+  - { from: stopping, to: idle, by: "event:stopped" }
+  - { from: "*", to: stopping, by: emergencyStop }
+  - { from: "*", to: fault, by: "event:fault" }
+  - { from: fault, to: idle, by: "event:reset" }
+
+# コマンド（キー = OpenAPI の operationId）
+commands:
+  startRun:
+    allowedIn: [idle]
+    confirm: required
+    safety: [SAF-001, SAF-002, SAF-005]
+    expect: { state: [preparing, running], within: 10s }
+    requirements: [FR-DASH-03]
+  pauseRun:
+    allowedIn: [running]
+    safety: [SAF-005]
+    expect: { state: [paused], within: 5s }
+    requirements: [FR-DASH-04]
+  resumeRun:
+    allowedIn: [paused]
+    safety: [SAF-001, SAF-005]
+    expect: { state: [running], within: 5s }
+    requirements: [FR-DASH-04]
+  stopRun:
+    allowedIn: [running, paused]
+    confirm: required
+    safety: [SAF-002, SAF-005]
+    expect: { state: [stopping, idle], within: 30s }
+    requirements: [FR-DASH-05]
+  emergencyStop:
+    allowedIn: any
+    priority: emergency
+    safety: [SAF-003]
+    expect: { state: [stopping, fault, idle], within: 2s }
+    requirements: [FR-DASH-06]
+  putSetpoint:
+    allowedIn: [idle, running, paused]
+    safety: [SAF-006, SAF-005]
+    requirements: [FR-DASH-07]
+  ackAlarms:
+    allowedIn: any
+    requirements: [FR-DASH-08]
+
+# 安全制約（SAF-*）。kind: interlock | confirm | limit | emergency | stale | permission | lockout | other
+safety:
+  SAF-001:
+    kind: interlock
+    statement: 扉が開いているときは運転開始・再開を操作できない（装置も 409 INTERLOCK_DOOR_OPEN で拒否する）
+    requirements: [FR-DASH-03]
+  SAF-002:
+    kind: confirm
+    statement: 運転開始と停止は確認ダイアログで「実行」を押したときだけ送る。「キャンセル」では何も送らない
+    requirements: [FR-DASH-03, FR-DASH-05]
+  SAF-003:
+    kind: emergency
+    statement: 非常停止はどの状態でも 1 回の押下で即座に送る（確認なし・無効化しない・他の操作の送信中でも送る）
+    requirements: [FR-DASH-06]
+  SAF-004:
+    kind: stale
+    statement: 状態を 3 秒以上読めないときは「通信が途絶えています」を表示し、非常停止以外の操作を無効にする
+    requirements: [NFR-DASH-02]
+  SAF-005:
+    kind: lockout
+    statement: コマンドの送信中（応答待ち）は他のコマンドを送らない（非常停止を除く）
+    requirements: [NFR-DASH-03]
+  SAF-006:
+    kind: limit
+    statement: 設定温度は 20〜80 ℃ の整数だけ送る。範囲外は送らずに入力欄の下にエラーを出す
+    requirements: [FR-DASH-07]
+
+# エラー表（画面に出す文言はここから一字一句そのまま使う）
+errors:
+  validation: { http: [400], message: "設定温度は 20〜80 ℃ の整数で入力してください。" }
+  interlock: { http: [409], codes: [INTERLOCK_DOOR_OPEN], message: "扉が開いています。扉を閉めてから操作してください。" }
+  state-conflict: { http: [409], codes: [STATE_CONFLICT], message: "現在の装置状態ではこの操作はできません。" }
+  busy: { http: [503], message: "装置が処理中です。しばらくしてから再度操作してください。" }
+  default: { message: "操作に失敗しました。" }
+
+# 時間の制約
+timing:
+  requestTimeout: 5s        # 1 回の HTTP 要求の上限
+  commandAck: 2s            # コマンドの応答（202）を待つ上限の目安
+  statusPoll: 1s
+  alarmPoll: 2s
