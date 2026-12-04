@@ -52,7 +52,7 @@ your-angular-app/
 
 ## 人間が用意する 4 つの入力物
 
-### 1. 要件ドキュメント（必須）
+### 1. 要件ドキュメント（必須）<a id="requirements-documents"></a>
 
 - **形式**: Markdown 等のテキスト（またはチャットでの要件説明）
 - **推奨配置場所**: `docs/specs/<feature>.md` 等
@@ -61,7 +61,7 @@ your-angular-app/
   - 画面一覧、期待する振る舞い、権限・前提条件、対象外スコープ
 - **使われ方**: Inception の `requirements-analysis` で `requirements.md` に整理され、Construction の `## UI Bindings`（`requirements: [FR1, AC1.2.1]`）と突き合わせられます（一致しない ID は警告が出ます）。
 
-### 2. OpenAPI 仕様（API がある場合は推奨）
+### 2. OpenAPI 仕様（API がある場合は推奨）<a id="openapi-spec"></a>
 
 - **形式**: OpenAPI 3.x の `.yaml` または `.json`
 - **推奨配置場所**: `docs/api/openapi.yaml` 等（プロジェクト相対パス）
@@ -73,7 +73,7 @@ your-angular-app/
   - `## UI Bindings` の `apiSpecs: [docs/api/openapi.yaml]` にプロジェクト相対パスで指定する
   - `apiSpecs` を省略した場合は、`inception/contract-design/contract-summary.md` 内の `openapi` コードブロックが自動参照されます
 
-### 3. デザインモックアップ HTML/CSS（UI 画面がある場合は推奨）
+### 3. デザインモックアップ HTML/CSS（UI 画面がある場合は推奨）<a id="design-mockup"></a>
 
 - **形式**: HTML（＋CSS）ファイル
 - **推奨配置場所**: `docs/design/<screen>.html` 等（または `aidlc/spaces/<space>/intents/<intent>/inception/refined-mockups/`）
@@ -83,11 +83,11 @@ your-angular-app/
   - ラベル文言・ボタン文言・エラーメッセージは、そのまま実装へ転記されるため正確な文言を記載します
 - **参照のされ方**: `## UI Bindings` の `screens.<screen-id>.design` にプロジェクト相対パスで指定します。`angular-ui-bindings` センサーがモックアップ内の `data-ui-id` と表の定義が 1 対 1 で一致しているか検査します。
 
-### 4. 人間が書いた受け入れ試験仕様（最終ゲート・推奨）
+### 4. 人間が書いた受け入れ試験仕様（最終ゲート・推奨）<a id="human-acceptance-spec"></a>
 
 - **形式**: スプレッドシートでなくても構いません。次のどれでも同じケースとして読み込まれます（複数ファイル・形の混在も可）。
   - 表: `.xlsx`（Excel）・`.csv`・`.tsv`、Markdown の表
-  - **テストファーストの観点・条件・項目**（要求仕様を書いた直後に作るテスト設計）: 見出しと箇条書きの Markdown（`.md`）・テキスト（`.txt`）、JSON（`.json`）、YAML（`.yaml` / `.yml`）。書き方は下の「[表以外で書く](#表以外で書くテストファーストの観点条件項目)」
+  - **テストファーストの観点・条件・項目**（要求仕様を書いた直後に作るテスト設計）: 見出しと箇条書きの Markdown（`.md`）・テキスト（`.txt`）、JSON（`.json`）、YAML（`.yaml` / `.yml`）。書き方は下の「[表以外で書く](#test-first-outside-tables)」
   - 古い `.xls` 形式は非対応です。Excel 等で `.xlsx` として保存してから配置してください。
 - **推奨配置場所**: `docs/tests/acceptance-cases.md` 等（複数ファイル指定も可）
 - **自動認識される列見出し・ラベル・キー（大文字小文字・全角半角・空白は無視されます。表の列見出し、文書のラベル、JSON / YAML のキーに共通）**:
@@ -125,7 +125,7 @@ your-angular-app/
 | 期待 API リクエスト | `PUT /api/v1/network {"dhcp": false}`、または送らない場合は「送信されない」 |
 | 備考 | トレーサビリティ用の要件 ID（例: `FR1, AC1.2.1`） |
 
-#### 表以外で書く（テストファーストの観点・条件・項目）
+#### 表以外で書く（テストファーストの観点・条件・項目）<a id="test-first-outside-tables"></a>
 
 要求仕様を書いたあとにテストファーストで作った「観点 → 条件 → 項目」は、そのままの形で入力にできます。どの形でも、各項目は自分の **観点**、**条件**（観点から受け継いだもの＋ID で参照したもの）、**要求 ID** を持ったケースになり、以降のゲートは表から読んだときと同じに働きます。
 

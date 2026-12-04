@@ -23,7 +23,7 @@ bash <aidlc-fork>/docs/angular/device-gui/kit/install.sh /path/to/your-device-gu
 
 | オプション | 意味 |
 | --- | --- |
-| `--host <名前>[,<名前>…]` | skills を置くホスト。`claude`（既定）・`copilot`・`kiro`・`codex`・`cursor`・`opencode`、または `all`。置き場所は [06 §2](../06-skills-and-prompts.ja.md#2-ホスト別の入れ方) |
+| `--host <名前>[,<名前>…]` | skills を置くホスト。`claude`（既定）・`copilot`・`kiro`・`codex`・`cursor`・`opencode`、または `all`。置き場所は [06 §2](../06-skills-and-prompts.ja.md#install-per-host) |
 | `--skills-dir <dir>` | skills を対象の中の任意の場所に置く（`/` で始まる・`..` を含む場所と、`src/`・`aidlc/`・`node_modules/`・`docs/device-gui/` の下は拒否） |
 | `--dry-run` | 何を置くかを表示するだけ |
 | `--force` | 既にあるファイルも上書きする（キットを更新したとき。差分を見てから） |

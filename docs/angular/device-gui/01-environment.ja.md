@@ -6,7 +6,7 @@
 
 ---
 
-## 1. 前提ツール
+## 1. 前提ツール<a id="prerequisites"></a>
 
 | ツール | 版 | 用途 | 必須 |
 | --- | --- | --- | --- |
@@ -62,14 +62,14 @@ aidlc angular-env                 # Angular 12・TypeScript 4.2〜4.3・Node ^12
 | Node.js range / node on PATH | `^12.14.0 \|\| ^14.15.0` / 範囲内 | `nvm use` で切り替えてからやり直す |
 | APIs | NgModule・コンストラクタ注入・`@Input()`/`@Output()`・`*ngIf`/`*ngFor`・RxJS（standalone・`inject()`・signals・`@if` は使わない） | プラグインの版が古い。0.5.0 以上を入れる |
 | Unit tests | Karma + Jasmine（`ng test --watch=false --code-coverage`） | プロジェクトが Jest 等なら、そのまま従う |
-| E2E | Protractor（非推奨）または無し | [§6](#6-受け入れ-e2e-の置き場所を決める) で受け入れ用の E2E を決める |
+| E2E | Protractor（非推奨）または無し | [§6](#acceptance-e2e-location) で受け入れ用の E2E を決める |
 | Lint | TSLint（非推奨）または angular-eslint、または無し | 機能開発の中で移行しない |
 
 ---
 
-## 4. graphify（既存コードの数え直しと索引）
+## 4. graphify（既存コードの数え直しと索引）<a id="graphify"></a>
 
-`codebase-atlas` プラグインが検証済みのコミットに固定して使います（[01. 導入手順 §6](../01-setup.ja.md#6-graphify-の導入任意網羅検算用)）。
+`codebase-atlas` プラグインが検証済みのコミットに固定して使います（[01. 導入手順 §6](../01-setup.ja.md#install-graphify)）。
 
 ```bash
 uv tool install git+https://github.com/sun-flat-yamada/graphify@14f35e381cab8d0ae10824a336114a907c288146
@@ -77,18 +77,18 @@ graphify --version
 ```
 
 - reverse-engineering の中で `aidlc atlas-graph build` が `GRAPHIFY_BACKEND=none`（LLM を呼ばない・外部送信なし）で全ソースを数え、`aidlc/codebase-atlas/graph/<repo>/` に置きます。
-- 同じグラフは**どこを読むかを決める索引**にもなります（`graphify explain "DeviceService" --graph <graph.json>` など。使い方は [03. 工程 P1](03-workflow.ja.md#p1-既存コードを解析するas-is)）。
+- 同じグラフは**どこを読むかを決める索引**にもなります（`graphify explain "DeviceService" --graph <graph.json>` など。使い方は [03. 工程 P1](03-workflow.ja.md#p1-as-is)）。
 - 上流の [Graphify-Labs/graphify](https://github.com/Graphify-Labs/graphify)（PyPI の `graphifyy`）は `/graphify` skill・フック・MCP サーバーも持ちますが、
   ゲートの数え方を固定するため、**この手順書では検証済みコミットの CLI だけを使います**。上流の skill やフックを同じリポジトリに入れる場合は、
   数え直しのグラフ（`aidlc/codebase-atlas/graph/`）とは別の出力先にしてください。
 
 ---
 
-## 5. Angular CLI MCP サーバー（ブリッジ方式）
+## 5. Angular CLI MCP サーバー（ブリッジ方式）<a id="angular-cli-mcp-bridge"></a>
 
 Angular CLI の MCP サーバー（`ng mcp`）は CLI 20.2 で入った機能で、Angular 12 の CLI にはありません。Angular 12 では、
 **道具用 Node で動く新しい CLI を版を固定して横で動かす「ブリッジ方式」**を使います。詳しい理由と使えるツールは
-[04. Angular 12 での書き方 §6](04-angular12.ja.md#6-angular-cli-mcp-サーバーを-angular-12-で使う) にまとめました。
+[04. Angular 12 での書き方 §6](04-angular12.ja.md#angular-cli-mcp-on-angular-12) にまとめました。
 
 **この版の `aidlc angular-mcp` を Angular 12 のプロジェクトで実行しないでください。** このコマンドはプロジェクトの CLI で `ng mcp` を起動する設定を書くため、
 Angular 12 では起動のたびに `"mcp" is invalid` で失敗します（`--bridge` はこの版では受け付けず、黙って無視されます）。
@@ -115,7 +115,7 @@ Angular 12 では起動のたびに `"mcp" is invalid` で失敗します（`--b
 
 ---
 
-## 6. 受け入れ E2E の置き場所を決める
+## 6. 受け入れ E2E の置き場所を決める<a id="acceptance-e2e-location"></a>
 
 装置制御 GUI の受け入れケースは、**REST の応答をケースごとに差し替え**（モック）、**送られた要求・送られなかった要求を確かめる**必要があります。
 Angular 12 の標準の Protractor は非推奨で、ネットワークの差し替えもできません。そこで判断 **D-03** として、次のどちらかを決めます。
@@ -125,7 +125,7 @@ Angular 12 の標準の Protractor は非推奨で、ネットワークの差し
 | **A. 受け入れ専用の Playwright を別フォルダに置く（推奨）** | `acceptance/` に独自の `package.json` を持つ Playwright を置き、道具用 Node で動かす。アプリは `webServer` でアプリ用 Node の `ng serve` を起動する | 既存の E2E が無い・Protractor だけ。アプリの依存関係に触れずに足せる |
 | B. 既存の Cypress / Playwright を使う | 既存の E2E ランナーに受け入れケースを足す | 既存のランナーが Node 14 で動き、ネットワークの差し替えができる |
 
-A の具体的な構成とコマンドは [04. Angular 12 での書き方 §5](04-angular12.ja.md#5-受け入れ-e2e-を別の-node-で動かす) にあります。
+A の具体的な構成とコマンドは [04. Angular 12 での書き方 §5](04-angular12.ja.md#acceptance-e2e-on-another-node) にあります。
 既存の Protractor を移行・削除するのは別の変更で行い、機能開発の中では行いません。
 
 ---
@@ -142,7 +142,7 @@ bash <aidlc-fork>/docs/angular/device-gui/kit/install.sh /path/to/your-device-gu
 
 | 配置先（対象リポジトリ内） | 中身 | 上書き |
 | --- | --- | --- |
-| `.claude/skills/device-gui-*/SKILL.md`（ホストごとの場所は [06 §2](06-skills-and-prompts.ja.md#2-ホスト別の入れ方)。`--host claude,copilot` のように複数、`--host all` で全部、`--skills-dir <dir>` で任意の場所） | 12 個の skills | 既存は上書きしない（`--force` で上書き） |
+| `.claude/skills/device-gui-*/SKILL.md`（ホストごとの場所は [06 §2](06-skills-and-prompts.ja.md#install-per-host)。`--host claude,copilot` のように複数、`--host all` で全部、`--skills-dir <dir>` で任意の場所） | 12 個の skills | 既存は上書きしない（`--force` で上書き） |
 | `docs/device-gui/` | インプットの雛形（I-01〜I-09）と `README.md`（入力の一覧と準備完了の記録） | 既存は上書きしない |
 | `docs/device-gui/prompts/` | 工程 P0〜P9 の依頼文 | 既存は上書きしない |
 
@@ -157,9 +157,9 @@ AI に推測させないため、次を P0 のうちに決め、`aidlc/spaces/<s
 
 | ID | 決めること | 選択肢と目安 |
 | --- | --- | --- |
-| D-01 | 既存コードの解析の深さ | **標準**: AI-DLC の reverse-engineering（+ codebase-atlas プラグイン + graphify）。**深い**: 既存アプリの現行仕様書一式が成果物として要る・既存画面を置き換える・テストが乏しい既存挙動を保たねばならないとき、Codebase Atlas の `init.sh --playbook angular-typescript` で別リポジトリに現行仕様を起こす（[03. P1](03-workflow.ja.md#p1-既存コードを解析するas-is)） |
+| D-01 | 既存コードの解析の深さ | **標準**: AI-DLC の reverse-engineering（+ codebase-atlas プラグイン + graphify）。**深い**: 既存アプリの現行仕様書一式が成果物として要る・既存画面を置き換える・テストが乏しい既存挙動を保たねばならないとき、Codebase Atlas の `init.sh --playbook angular-typescript` で別リポジトリに現行仕様を起こす（[03. P1](03-workflow.ja.md#p1-as-is)） |
 | D-02 | 機能の単位（Unit）の切り方 | 1 画面 = 1 Unit を基本にする。ダッシュボードが大きいときは「状態表示」「運転操作」「設定」「警報」のように、**同じ API 群を使う塊**で切る |
-| D-03 | 受け入れ E2E の置き場所 | [§6](#6-受け入れ-e2e-の置き場所を決める) |
+| D-03 | 受け入れ E2E の置き場所 | [§6](#acceptance-e2e-location) |
 | D-04 | 開発中の装置の相手 | ケースごとのモック（E2E）に加えて、手動確認とデモ用に**装置シミュレータ**を置くか（skill `device-gui-simulator`）。実機につなぐ時期と方法 |
 | D-05 | 変更してはいけない既存部品（Reuse）と、追記だけ許す配線ファイル（Append-only） | P1 の結果を見て確定する（流用カタログ） |
 

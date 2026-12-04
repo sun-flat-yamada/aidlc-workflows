@@ -46,7 +46,7 @@ src/app/app-routing.module.ts         ← Append-only（ルートを 1 行足す
 
 ---
 
-## 3. 装置状態のストア（ポーリングと鮮度）
+## 3. 装置状態のストア（ポーリングと鮮度）<a id="device-state-store-polling"></a>
 
 装置状態は**画面ごとに 1 か所**で読み、全要素がそれを購読します（要素ごとに別々にポーリングしない。UI Bindings で `source.call` が同じ要素は同じ流れを共有する）。
 
@@ -143,7 +143,7 @@ onEmergencyStopPressed(): void {
 
 ---
 
-## 5. 受け入れ E2E を別の Node で動かす
+## 5. 受け入れ E2E を別の Node で動かす<a id="acceptance-e2e-on-another-node"></a>
 
 判断 D-03 = A のときの構成です。アプリの `package.json` と `node_modules` には触れません。
 
@@ -188,9 +188,9 @@ APP_NODE="$(nvm which 14)" nvm exec 22 npx playwright test
 
 ---
 
-## 6. Angular CLI MCP サーバーを Angular 12 で使う
+## 6. Angular CLI MCP サーバーを Angular 12 で使う<a id="angular-cli-mcp-on-angular-12"></a>
 
-[angular.dev/ai/mcp](https://angular.dev/ai/mcp) の MCP サーバーは CLI 20.2 以降の機能です。Angular 12 ではブリッジ方式（[01. 環境 §5](01-environment.ja.md#5-angular-cli-mcp-サーバーブリッジ方式)）で動かし、ツールは次のように扱います。
+[angular.dev/ai/mcp](https://angular.dev/ai/mcp) の MCP サーバーは CLI 20.2 以降の機能です。Angular 12 ではブリッジ方式（[01. 環境 §5](01-environment.ja.md#angular-cli-mcp-bridge)）で動かし、ツールは次のように扱います。
 
 | ツール（angular.dev の一覧） | Angular 12（ブリッジ）での扱い | 理由 |
 | --- | --- | --- |

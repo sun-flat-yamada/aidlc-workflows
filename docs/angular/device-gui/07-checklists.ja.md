@@ -143,11 +143,11 @@
 | 症状 | 原因 | 対処 |
 | --- | --- | --- |
 | `ng build` が `ERR_OSSL_EVP_UNSUPPORTED` | アプリ用でない Node（17 以上）で動かした | アプリ用 Node（14）に切り替える。`NODE_OPTIONS` で回避しない |
-| `aidlc` の検査が動かない、`bun` が無い | 道具用 Node・Bun が入っていない | [01. 環境と準備 §1](01-environment.ja.md#1-前提ツール) |
-| Angular CLI MCP がつながらない | Angular 12 の CLI には MCP サーバーが無い | [01 §5](01-environment.ja.md#5-angular-cli-mcp-サーバーブリッジ方式) のブリッジ方式。使えなくても `aidlc angular-env` で代わりになる |
-| MCP の `get_best_practices` が standalone や signals を勧める | 現行版のガイドを返す | Angular 12 では `list_projects` 以外を使わない（[04 §6](04-angular12.ja.md#6-angular-cli-mcp-サーバーを-angular-12-で使う)） |
+| `aidlc` の検査が動かない、`bun` が無い | 道具用 Node・Bun が入っていない | [01. 環境と準備 §1](01-environment.ja.md#prerequisites) |
+| Angular CLI MCP がつながらない | Angular 12 の CLI には MCP サーバーが無い | [01 §5](01-environment.ja.md#angular-cli-mcp-bridge) のブリッジ方式。使えなくても `aidlc angular-env` で代わりになる |
+| MCP の `get_best_practices` が standalone や signals を勧める | 現行版のガイドを返す | Angular 12 では `list_projects` 以外を使わない（[04 §6](04-angular12.ja.md#angular-cli-mcp-on-angular-12)） |
 | graphify の数え直しが合わない | 解析の時点のコミットが違う・除外の設定が違う | `atlas-graph build` をやり直す。除外は codekb に理由付きで書く |
-| Playwright が `ng serve` を起動できない | `APP_NODE` が未設定 | [04 §5](04-angular12.ja.md#5-受け入れ-e2e-を別の-node-で動かす) |
+| Playwright が `ng serve` を起動できない | `APP_NODE` が未設定 | [04 §5](04-angular12.ja.md#acceptance-e2e-on-another-node) |
 
 ### AI の振る舞い
 
@@ -162,4 +162,4 @@
 
 ---
 
-**次のステップ**: [kit/](kit/README.ja.md) を対象リポジトリに入れて、[P0](03-workflow.ja.md#p0-準備) から始めます。
+**次のステップ**: [kit/](kit/README.ja.md) を対象リポジトリに入れて、[P0](03-workflow.ja.md#p0-prepare) から始めます。

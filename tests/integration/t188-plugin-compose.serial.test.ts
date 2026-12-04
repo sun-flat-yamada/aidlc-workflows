@@ -1501,6 +1501,26 @@ describe("t188 plugin compose — emit + compose the contribution seam", () => {
     );
     expect(select.status, select.stderr).toBe(0);
 
+    // The person's message that starts the workflow goes through Claude Code's
+    // prompt hook first, as in a real chat, so `next` runs the stage with the
+    // human-presence guard on (the production guard profile) as well as off.
+    const promptHook = spawnSync(
+      BUN,
+      [join(provenanceProject, ".claude", "tools", "aidlc.ts"), "engine", "hook", "record-human-turn"],
+      {
+        cwd: provenanceProject,
+        encoding: "utf-8",
+        input: JSON.stringify({ hook_event_name: "UserPromptSubmit", session_id: "t188-pre-sidecar", prompt: "/aidlc" }),
+        timeout: remainingOperationTimeoutMs(NATIVE_RUNTIME_CASE_TIMEOUT_MS),
+        env: {
+          ...process.env,
+          CLAUDE_PROJECT_DIR: provenanceProject,
+          AIDLC_HARNESS_DIR: ".claude",
+        },
+      },
+    );
+    expect(promptHook.status, promptHook.stderr).toBe(0);
+
     const next = runOrchestrateNext(
       join(provenanceProject, ".claude", "tools", "aidlc-orchestrate.ts"),
       provenanceProject,

@@ -28,17 +28,17 @@
 | `device-gui-simulator` | P6〜P9 | — | 装置モデルどおりに動くシミュレータ（Node の標準ライブラリだけ）と、実機確認の記録表を作る | `tools/device-sim/`、`proxy.conf.device-sim.json`、`docs/device-gui/hil-check.md` | 実機確認の結果欄（AI は埋めない） |
 
 **下書きの skill**（`device-gui-openapi-draft`・`device-gui-device-model`・`device-gui-test-first`・`device-gui-design-ui-ids`）は、人が決めるべき入力の**たたき台**を作るだけです。
-人が確かめて確定するまでは入力として扱いません（[02. インプット §2](02-inputs.ja.md#2-インプットの一覧) の持ち主の表）。
+人が確かめて確定するまでは入力として扱いません（[02. インプット §2](02-inputs.ja.md#inputs-list) の持ち主の表）。
 
 ### skills が前提にするもの
 
 - `angular` プラグインが有効な AI-DLC（`aidlc angular-env`・`angular-cases`・`angular-bindings-check`・`angular-device-check`）。無いと検査の手順を飛ばせないため、skills は止まって知らせます。
 - P1 の `device-gui-as-is` は `codebase-atlas` プラグイン（`atlas-graph`・`atlas-citations`・`atlas-coverage`）を前提にします。
-- 置き場所は [02. インプット §1](02-inputs.ja.md#1-置き場所の全体) のとおり（`docs/device-gui/` と `aidlc/spaces/<space>/`）。
+- 置き場所は [02. インプット §1](02-inputs.ja.md#layout) のとおり（`docs/device-gui/` と `aidlc/spaces/<space>/`）。
 
 ---
 
-## 2. ホスト別の入れ方
+## 2. ホスト別の入れ方<a id="install-per-host"></a>
 
 `install.sh` が skills を置く場所は、AI-DLC 本体が各ホストに skills を置く場所と同じです。
 
@@ -92,7 +92,7 @@ bash <aidlc-fork>/docs/angular/device-gui/kit/install.sh /path/to/your-device-gu
 
 | 工程 | 依頼文 | skills | 検査コマンド・センサー |
 | --- | --- | --- | --- |
-| P0 | P0 | — | `aidlc doctor`・`aidlc angular-env`・（任意）MCP ブリッジの手書き設定（[01 §5](01-environment.ja.md#5-angular-cli-mcp-サーバーブリッジ方式)） |
+| P0 | P0 | — | `aidlc doctor`・`aidlc angular-env`・（任意）MCP ブリッジの手書き設定（[01 §5](01-environment.ja.md#angular-cli-mcp-bridge)） |
 | P1 | P1 | `device-gui-as-is` | `atlas-graph build/check`・`atlas-citations`・`atlas-coverage` |
 | P2 | P2 | `device-gui-inputs-ready` ほか下書き・点検 5 つ | `angular-openapi-check <openapi> --review`・`angular-device-check <model>`・`angular-cases <ケース>`（試し変換） |
 | P3 | P3 | — | AI-DLC の標準センサー |

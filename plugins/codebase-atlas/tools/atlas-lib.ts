@@ -378,8 +378,10 @@ export interface Citation {
   line: number; // where in the artifact
 }
 
-// `src/app/a.ts:12`, `a.ts:L12-L30`, also unticked. A candidate with no folder
-// that names no file is taken for something else (a host and port).
+// A citation is a file path with an extension, a colon, then a line or a line
+// range, each number optionally led by "L"; in backticks or not. A candidate
+// with no folder that names no file is taken for something else (a host and
+// port).
 const CITATION = /(?<![\w/@:.-])((?:[\w.@+-]+\/)*[\w@+-][\w.@+-]*\.[A-Za-z0-9]{1,10}):L?(\d+)(?:\s*[-–]\s*L?(\d+))?(?![\w/])/g;
 
 export function extractCitations(text: string): Citation[] {

@@ -15,9 +15,9 @@ Angular 12 の既存コードベースに、**デザイン HTML で渡された�
 | [AI-DLC](https://github.com/awslabs/aidlc-workflows)（この fork の `fork/custom-for-angular`） | 工程の進行役。要件 → 契約 → 機能設計 → コード生成 → ビルドとテストを、承認ゲート付きで進める | [01. 導入手順](../01-setup.ja.md) |
 | `angular` プラグイン | Angular の書き方の規約、`## UI Bindings`（画面要素 ⇄ API ⇄ 状態）、受け入れケースの最終ゲート、**装置モデルの検査（`angular-device-check`）** | [plugins/angular](../../../plugins/angular/README.md) |
 | `codebase-atlas` プラグイン | 既存コード解析（reverse-engineering）の全主張に `path:line` の根拠を付け、graphify の数え直しで網羅を確かめる | [plugins/codebase-atlas](../../../plugins/codebase-atlas/README.md) |
-| [graphify](https://github.com/Graphify-Labs/graphify)（検証済みの fork のコミット `sun-flat-yamada/graphify@14f35e3` に固定。[01 §4](01-environment.ja.md#4-graphify既存コードの数え直しと索引)） | 既存コードを AST で数え直す独立した物差し。`explain`・`path`・`query` で調べる索引にもなる | [01. 導入手順 §6](../01-setup.ja.md#6-graphify-の導入任意網羅検算用) |
-| [Angular CLI MCP サーバー](https://angular.dev/ai/mcp) | ワークスペースの事実（プロジェクト・ビルダー・テストの種類・Angular の版）を推測せずに取る。Angular 12 ではブリッジ方式で `list_projects` だけを使う | [04. Angular 12 での書き方 §6](04-angular12.ja.md#6-angular-cli-mcp-サーバーを-angular-12-で使う) |
-| [Codebase Atlas](https://github.com/sun-flat-yamada/codebase-atlas)（[sample-reverse-spec-flow](https://github.com/aws-samples/sample-reverse-spec-flow) の発展版） | 既存アプリの**現行仕様書**一式が成果物として要るときだけ使う、深いリバースエンジニアリング（`--playbook angular-typescript`） | [03. 工程 P1](03-workflow.ja.md#p1-既存コードを解析するas-is) |
+| [graphify](https://github.com/Graphify-Labs/graphify)（検証済みの fork のコミット `sun-flat-yamada/graphify@14f35e3` に固定。[01 §4](01-environment.ja.md#graphify)） | 既存コードを AST で数え直す独立した物差し。`explain`・`path`・`query` で調べる索引にもなる | [01. 導入手順 §6](../01-setup.ja.md#install-graphify) |
+| [Angular CLI MCP サーバー](https://angular.dev/ai/mcp) | ワークスペースの事実（プロジェクト・ビルダー・テストの種類・Angular の版）を推測せずに取る。Angular 12 ではブリッジ方式で `list_projects` だけを使う | [04. Angular 12 での書き方 §6](04-angular12.ja.md#angular-cli-mcp-on-angular-12) |
+| [Codebase Atlas](https://github.com/sun-flat-yamada/codebase-atlas)（[sample-reverse-spec-flow](https://github.com/aws-samples/sample-reverse-spec-flow) の発展版） | 既存アプリの**現行仕様書**一式が成果物として要るときだけ使う、深いリバースエンジニアリング（`--playbook angular-typescript`） | [03. 工程 P1](03-workflow.ja.md#p1-as-is) |
 
 AI-DLC とプラグインの導入（[01. 導入手順](../01-setup.ja.md)）と、一般的な入力物の書き方（[02. 入力物](../02-inputs.ja.md)）・
 ゲート（[03. 開発フロー](../03-workflow.ja.md)）・コマンド（[04. コマンド](../04-commands-and-checks.ja.md)）は既存の文書が正本です。
