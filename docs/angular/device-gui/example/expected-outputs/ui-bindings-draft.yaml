@@ -1,0 +1,177 @@
+# 画面と API の対応表のたたき台（skill device-gui-bindings-draft の出力の見本。画面 dashboard）
+#
+# 元: デザイン docs/device-gui/design/dashboard.html（data-ui-id 付き）・dashboard.css、OpenAPI device-api.openapi.yaml、
+#     装置モデル device-model.yaml、要件 REQ-DASH。
+# x-draft-source は根拠、x-review は人が決めること。人が答えて表を直し、x-review を消す。
+# 全部消えると aidlc angular-bindings-check が通り、I-10 の入力として扱える（確定版は docs/device-gui/bindings/dashboard.ui-bindings.yaml）。
+apiSpecs: [docs/device-gui/api/device-api.openapi.yaml]
+screens:
+  dashboard:
+    route: /dashboard
+    requirements: [FR-DASH-01, FR-DASH-02, FR-DASH-03, FR-DASH-04, FR-DASH-05, FR-DASH-06, FR-DASH-07, FR-DASH-08, NFR-DASH-02, NFR-DASH-03]
+    design: docs/device-gui/design/dashboard.html
+    states: [loading, ready, sending, error]
+    initial: loading
+    x-draft-source: "design/dashboard.html の data-ui-id 24 個、device-model.yaml の commands・state.source、REQ-DASH"
+    onEnter:
+      call: getDeviceStatus
+      success: { transition: ready }
+      errors: { default: { transition: error } }
+      x-review:
+        question: "画面を開いて最初の状態の読み込みに失敗したとき、何を表示するか（要件にもデザインにも無い）。再読み込みの操作を置くか"
+        owner: 要件担当
+    static: [dashboard-page, alarm-empty]
+    elements:
+      device-state-badge:
+        kind: indicator
+        source: { call: getDeviceStatus, poll: 1s, path: $.state }
+        map: { idle: badge--idle, running: badge--running, paused: badge--paused, fault: badge--fault }
+        x-draft-source: "dashboard.css の badge--idle・--running・--paused・--fault、device-model.yaml state.values"
+        x-review:
+          question: "装置状態 preparing・stopping・maintenance の色（CSS に専用のクラスが無い）。どのクラスで表示するか"
+          options: ["preparing・maintenance は badge--idle、stopping は badge--paused", "デザイナーにクラスを足してもらう"]
+          owner: デザイナー
+      door-indicator:
+        kind: indicator
+        source: { call: getDeviceStatus, poll: 1s, path: $.doorClosed }
+        map: { "true": door--closed, "false": door--open }
+        x-draft-source: "dashboard.html の door--closed、dashboard.css の door--open、OpenAPI DeviceStatus.doorClosed"
+      chamber-temp:
+        kind: text
+        source: { call: getDeviceStatus, poll: 1s, path: $.temperature }
+      stale-banner:
+        kind: text
+        visibleWhen: "device.stale"
+      setpoint-input:
+        kind: input
+        bind: body.setpoint
+        validate: "integer 20..80"
+        enabledWhen: "!device.stale && ['idle','running','paused'].includes(device.state) && state == 'ready'"
+      setpoint-error:
+        kind: text
+        visibleWhen: "form.setpoint.invalid || lastError == 'validation'"
+      setpoint-apply-button:
+        kind: button
+        enabledWhen: "!device.stale && ['idle','running','paused'].includes(device.state) && state == 'ready' && form.valid"
+        on:
+          press:
+            call: putSetpoint
+            request: { setpoint: form.setpoint }
+            transition: sending
+            success: { transition: ready }
+            errors:
+              validation: { transition: ready, show: fieldErrors }
+              state-conflict: { transition: ready, show: message.stateConflict }
+              busy: { transition: ready, show: message.busy }
+              default: { transition: ready, show: message.failed }
+      start-button:
+        kind: button
+        x-draft-source: "device-model.yaml commands.startRun（allowedIn: [idle]、confirm: required、SAF-001・002・005）、dashboard.html の start-confirm の文言"
+        enabledWhen: "!device.stale && device.state == 'idle' && device.doorClosed && state == 'ready'"
+        on:
+          press:
+            confirm: { dialog: start-confirm, message: "運転を開始しますか？" }
+            call: startRun
+            transition: sending
+            success: { transition: ready }
+            errors:
+              interlock: { transition: ready, show: message.interlock }
+              state-conflict: { transition: ready, show: message.stateConflict }
+              busy: { transition: ready, show: message.busy }
+              default: { transition: ready, show: message.failed }
+      pause-button:
+        kind: button
+        enabledWhen: "!device.stale && device.state == 'running' && state == 'ready'"
+        on:
+          press:
+            call: pauseRun
+            transition: sending
+            success: { transition: ready }
+            errors:
+              state-conflict: { transition: ready, show: message.stateConflict }
+              busy: { transition: ready, show: message.busy }
+              default: { transition: ready, show: message.failed }
+      resume-button:
+        kind: button
+        enabledWhen: "!device.stale && device.state == 'paused' && device.doorClosed && state == 'ready'"
+        on:
+          press:
+            call: resumeRun
+            transition: sending
+            success: { transition: ready }
+            errors:
+              interlock: { transition: ready, show: message.interlock }
+              state-conflict: { transition: ready, show: message.stateConflict }
+              busy: { transition: ready, show: message.busy }
+              default: { transition: ready, show: message.failed }
+      stop-button:
+        kind: button
+        enabledWhen: "!device.stale && ['running','paused'].includes(device.state) && state == 'ready'"
+        on:
+          press:
+            confirm: { dialog: stop-confirm, message: "運転を停止しますか？" }
+            call: stopRun
+            transition: sending
+            success: { transition: ready }
+            errors:
+              state-conflict: { transition: ready, show: message.stateConflict }
+              busy: { transition: ready, show: message.busy }
+              default: { transition: ready, show: message.failed }
+      estop-button:
+        kind: button
+        # 非常停止は無効にしない（SAF-003）。画面の状態・装置の状態・通信途絶のどれでも押せる
+        x-draft-source: "device-model.yaml commands.emergencyStop（priority: emergency）、SAF-003"
+        on:
+          press:
+            call: emergencyStop
+            errors:
+              default: { transition: ready }
+            x-review:
+              question: "非常停止を送った後と、送れなかったときの表示の文言（要件に無い）。送れなかったとき、装置の非常停止ボタンを押すよう案内するか"
+              safety: true
+              owner: 安全の責任者
+      message-area:
+        kind: text
+        x-review:
+          question: "message-area に出す文言はどれか（デザインの見本はインターロックの文言だけ）。ほかの拒否・失敗の文言もここに出すか"
+          owner: 要件担当
+      start-confirm:
+        kind: container
+        visibleWhen: "confirming == 'start-button'"
+      start-confirm-ok:
+        kind: button
+        on: { press: { confirms: start-button } }
+      start-confirm-cancel:
+        kind: button
+        on: { press: { cancels: start-button } }
+      stop-confirm:
+        kind: container
+        visibleWhen: "confirming == 'stop-button'"
+      stop-confirm-ok:
+        kind: button
+        on: { press: { confirms: stop-button } }
+      stop-confirm-cancel:
+        kind: button
+        on: { press: { cancels: stop-button } }
+      alarm-list:
+        kind: list
+        source: { call: listAlarms, poll: 2s, path: $.items }
+      alarm-row:
+        kind: text
+      alarm-ack-button:
+        kind: button
+        x-draft-source: "REQ-DASH AC-08-2、device-model.yaml commands.ackAlarms（allowedIn: any）"
+        enabledWhen: "!device.stale && state == 'ready'"
+        x-review:
+          question: "未確認の警報が無いとき「すべて確認」を押せなくするか（要件は送る ID だけを決めている）"
+          options: ["押せなくする（alarms.unacknowledged.length > 0 を条件に足す）", "押せるが何も送らない"]
+          owner: 要件担当
+        on:
+          press:
+            call: ackAlarms
+            request: { ids: alarms.unacknowledged }
+            transition: sending
+            success: { transition: ready }
+            errors:
+              busy: { transition: ready, show: message.busy }
+              default: { transition: ready, show: message.failed }

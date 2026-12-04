@@ -12,26 +12,17 @@
 // 1 with errors, 2 on bad usage.
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
-import { extractBindingsYaml, parseYaml } from "./angular-bindings-lib.ts";
+import { loadBindings, parseYaml } from "./angular-bindings-lib.ts";
 import { type BindingsTable, type CasesFile, checkDevice, renderDeviceMatrix } from "./angular-device-lib.ts";
 
 const USAGE =
   "usage: aidlc angular-device-check <device-model.yaml> [--bindings <frontend-components.md|bindings.yaml>]... [--cases <angular-acceptance-cases.json>] [--record <dir>] [--matrix <out.md>] [--json]\n";
 
 function readTable(path: string, projectDir: string): BindingsTable | string {
-  let text: string;
-  try {
-    text = readFileSync(path, "utf-8");
-  } catch {
-    return `${relative(projectDir, path)}: not found`;
-  }
-  const yaml = path.endsWith(".md") ? extractBindingsYaml(text) : text;
-  if (!yaml) return `${relative(projectDir, path)}: no \`## UI Bindings\` yaml block`;
-  try {
-    return { file: relative(projectDir, path).split("\\").join("/"), raw: parseYaml(yaml) };
-  } catch (e) {
-    return `${relative(projectDir, path)}: the UI Bindings yaml does not parse: ${e instanceof Error ? e.message : String(e)}`;
-  }
+  const t = loadBindings(path, projectDir);
+  if (t === null) return `${relative(projectDir, path)}: no \`## UI Bindings\` yaml block`;
+  if (typeof t === "string") return t;
+  return { file: relative(projectDir, t.file).split("\\").join("/"), raw: t.raw };
 }
 
 export function main(argv: string[]): number {

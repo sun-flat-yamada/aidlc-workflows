@@ -3,7 +3,7 @@
 [← 手順書の目次へ](../README.ja.md)
 
 架空の加工装置（加熱を伴う処理ユニット）の運転ダッシュボードを題材にした、**人が用意するインプット一式**と、**機能設計（P5）の成果物の見本**です。
-3 つの検査（`angular-cases`・`angular-bindings-check`・`angular-device-check`）がエラーも警告も 0 件で通ります。
+4 つの検査（`angular-cases`・`angular-bindings-check`・`angular-device-check`・`angular-binding-tests`）がエラーも警告も 0 件で通ります。
 自分たちのインプットを書くときの見本と、検査が何を見るかを試す材料に使ってください。
 
 この実例は `plugins/angular/tests/plugin.test.ts` のテストの材料でもあり、食い違うとテストが落ちます。直すときはテストも通してください。
@@ -14,17 +14,22 @@
 
 ```text
 example/
+├── design-handoff/dashboard.html           デザイナーが差し替えた新しい版の見本（data-ui-id が無い。ヘルプのリンクが増え、並びと文言が変わった）
 ├── docs/device-gui/                        対象リポジトリの docs/device-gui/ と同じ並び（人が用意するもの）
 │   ├── requirements/REQ-DASH-dashboard.md  I-01 要件（FR・AC・NFR。安全制約は SAF-* の参照だけ）
-│   ├── design/dashboard.html・.css         I-02 デザイン（全要素に data-ui-id）
+│   ├── design/dashboard.html・.css         I-02 デザイン（data-ui-id は aidlc angular-ui-ids で付けたもの）
+│   ├── design/dashboard.ui-ids.yaml        data-ui-id の記録（道具が書く。デザイナーが HTML を差し替えたら、これから付け直す）
 │   ├── api/device-api.openapi.yaml         I-03 OpenAPI（確定版。9 操作、エラーのステータスと code、範囲）
 │   ├── api/sources/                        OpenAPI のたたき台の元データ（装置担当のコマンド一覧メモ、既存の Angular サービスの抜粋）
 │   ├── api/examples/*.json                 I-07 実機の応答サンプル（3 件）
 │   ├── device/device-model.yaml            I-04 装置モデル（7 状態、7 コマンド、SAF-001〜006、エラー表、timing）
+│   ├── bindings/dashboard.ui-bindings.yaml I-10 画面と API の対応表（確定版。要素 → operationId・表示項目・押せる状態・確認）
 │   └── tests/acceptance-cases.md           I-06 受け入れケース（16 件。ST-DASH-001〜060）
 └── expected-outputs/
     ├── openapi-draft.yaml                  P2 の 2-3b の見本: sources/・examples/・デザインから作った OpenAPI のたたき台（x-review 10 件）
-    └── frontend-components.md              P5 の成果物の見本（部品、式の語彙、UI Bindings、Messages、Assumptions）
+    ├── ui-bindings-draft.yaml              P2 の 2-7b の見本: 対応表のたたき台（x-review 5 件、安全に関わる 1 件）
+    ├── frontend-components.md              P5 の成果物の見本（部品、式の語彙、Messages、Assumptions。UI Bindings は bindingsFile: で I-10 を指す）
+    └── binding-tests.md                    P6 の見本: 対応表から作ったテストの観点（75 件、安全に関わる 52 件、ケースで確かめる 24 件）
 ```
 
 I-05（画面・操作環境の制約）・I-07（実機の応答サンプル）・I-08（`project.md`）・I-09（装置の知識）は、プロジェクトごとに大きく違うため実例に入れていません。
@@ -51,7 +56,9 @@ TOOLS=../../../../plugins/angular/tools
 # 受け入れケースを JSON に変換する（P6。対象リポジトリでは aidlc angular-cases）
 bun $TOOLS/angular-cases.ts docs/device-gui/tests/acceptance-cases.md --out "$T"
 
-# UI Bindings を、デザイン・OpenAPI と突き合わせる（P5。aidlc angular-bindings-check）
+# 対応表（I-10）を、デザイン・OpenAPI と突き合わせ、全画面で網羅を確かめる（P2・P5。aidlc angular-bindings-check）
+bun $TOOLS/angular-bindings-check.ts docs/device-gui/bindings/*.ui-bindings.yaml --coverage
+# frontend-components.md の bindingsFile: から同じ表を読む（P5）
 bun $TOOLS/angular-bindings-check.ts expected-outputs/frontend-components.md --matrix "$T/binding-matrix.md"
 
 # 装置モデルを、OpenAPI・UI Bindings・ケースと突き合わせる（P2・P5・P6・P8。aidlc angular-device-check）
@@ -59,9 +66,13 @@ bun $TOOLS/angular-device-check.ts docs/device-gui/device/device-model.yaml \
   --bindings expected-outputs/frontend-components.md \
   --cases "$T/angular-acceptance-cases.json" \
   --matrix "$T/safety-matrix.md"
+
+# 対応表からテストの観点を作り、ケースと突き合わせる（P6。aidlc angular-binding-tests）
+bun $TOOLS/angular-binding-tests.ts docs/device-gui/bindings/dashboard.ui-bindings.yaml \
+  --model docs/device-gui/device/device-model.yaml --cases "$T/angular-acceptance-cases.json" --out "$T"
 ```
 
-期待する出力は、それぞれ `16 case(s)`、`0 error(s), 0 warning(s)`、`0 error(s), 0 warning(s)` です。`safety-matrix.md` には、各 `SAF-*` が
+期待する出力は、それぞれ `16 case(s)`、`0 error(s), 0 warning(s)`（2 回）、`0 error(s), 0 warning(s)`、`75 perspective(s) (52 behind a safety rule), 24 covered` と `0 error(s), 0 warning(s)` です。`safety-matrix.md` には、各 `SAF-*` が
 どのコマンド・画面要素・ケースにつながるかが表で出ます。
 
 ## OpenAPI のたたき台から確定版まで
@@ -77,6 +88,33 @@ bun $TOOLS/angular-openapi-check.ts docs/device-gui/api/device-api.openapi.yaml 
 `openapi-review.md` には、安全に関わる 4 件が先頭に並びます。装置担当がそれに答えて直した結果が、確定版の `device-api.openapi.yaml` です。
 確定版に残る警告 1 件（非常停止にエラー応答が無い）は、「非常停止はどの状態でも受け付け、断らない」という装置担当の答えなので、受け入れています。
 
+## data-ui-id を付け直す（デザイナーが HTML を差し替えたとき）
+
+`design-handoff/dashboard.html` は、デザイナーが差し替えた新しい版の見本です。ID が無く、ヘルプへのリンクが増え、警報の一覧がコマンドの上に移り、文言も一部変わっています。
+記録 `dashboard.ui-ids.yaml` から付け直す案を見ます（書き込みません）。
+
+```bash
+cp design-handoff/dashboard.html "$T/dashboard.html"
+bun $TOOLS/angular-ui-ids.ts "$T/dashboard.html" --apply docs/device-gui/design/dashboard.ui-ids.yaml
+# 23 個の ID を付け直す案と、エラー 3 件:
+#   alarm-ack-button の候補 #36 は文言が「すべて確認」から「警報をすべて確認」に変わった（同じボタンか新しいボタンかは人が決める）
+#   #36 と #12（ヘルプのリンク）に ID が無い
+bun $TOOLS/angular-ui-ids.ts "$T/dashboard.html" --apply docs/device-gui/design/dashboard.ui-ids.yaml \
+  --assign 36=alarm-ack-button --ignore 12=画面の外へのリンク
+# 0 error(s)。人が承認したら --write --record docs/device-gui/design/dashboard.ui-ids.yaml を足して書き込む
+```
+
+## 対応表のたたき台から確定版まで
+
+`expected-outputs/ui-bindings-draft.yaml` は、デザイン・OpenAPI・装置モデル・要件から AI が作った対応表のたたき台です。
+各要素の根拠が `x-draft-source` に、資料に無いこと（読み込みに失敗したときの表示、CSS に無い状態の色、非常停止の後の文言など）が 5 か所の `x-review` にあります。
+
+```bash
+bun $TOOLS/angular-bindings-check.ts expected-outputs/ui-bindings-draft.yaml --review "$T/bindings-review.md"   # 5 error(s)（x-review の数）
+```
+
+`bindings-review.md` には、安全に関わる 1 件（非常停止）が先頭に並びます。担当者が答えて直した結果が、確定版の `docs/device-gui/bindings/dashboard.ui-bindings.yaml` です。
+
 ## 試しに壊してみる
 
 検査が何を見るかは、実例を一か所ずつ壊すと分かります（元に戻すのを忘れずに）。
@@ -89,6 +127,9 @@ bun $TOOLS/angular-openapi-check.ts docs/device-gui/api/device-api.openapi.yaml 
 | 受け入れケースの ST-DASH-030・031 の要求 ID から `SAF-003` を消す | `no acceptance case verifies SAF-003` |
 | 装置モデルの `startRun.allowedIn` に存在しない状態を足す | `"…" is not a device state` |
 | 装置モデルの `apiSpecs` をたたき台 `expected-outputs/openapi-draft.yaml` に向ける | `the contract is still a draft here (x-review): …` |
+| 対応表の `alarm-list` の `source.call` を `getDeviceStatus` に変えて `--coverage` | `operationId "listAlarms" (GET /alarms) is called by no screen element; bind it, or list it under unbound: with the reason` |
+| 対応表の `start-button` から `on` を消す | `a button with no "on" event: bind what pressing it does …` |
+| デザインの `start-button` の `data-ui-id` を消す | `no data-ui-id="start-button" in …` と、`#24 <button …> "運転開始" can be pressed or typed into but has no data-ui-id …` |
 
 ## 読みどころ
 
@@ -96,6 +137,7 @@ bun $TOOLS/angular-openapi-check.ts docs/device-gui/api/device-api.openapi.yaml 
   `start-button` の `enabledWhen`（`!device.stale && device.state == 'idle' && device.doorClosed && state == 'ready'`）、
   `confirm: { dialog: start-confirm, … }`、`transition: sending` と、ダイアログのボタン `start-confirm-ok`（`confirms`）・`start-confirm-cancel`（`cancels`）にどう写っているか。
 - **非常停止**: `estop-button` には `enabledWhen`・`confirm`・`transition` が無い。
+- **対応表の置き場所**: 対応は `docs/device-gui/bindings/dashboard.ui-bindings.yaml` だけに書き、`frontend-components.md` は `bindingsFile:` で指すだけ（同じ表を 2 か所に書かない）。
 - **繰り返し要素**: 警報の一覧は、代表の行にだけ `data-ui-id` を付けている（同じ ID が複数あるとエラーになるため）。
 - **受け入れケース**: 安全制約の ID は、項目ごとの `- 要求ID:` に書く（観点に書くと、その観点の全項目が安全制約を確かめたことになってしまう）。
   「送信されない」は `期待結果` に `<METHOD> <path> は送信されない` と書く。

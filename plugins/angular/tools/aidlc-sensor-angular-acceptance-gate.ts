@@ -288,7 +288,7 @@ export function main(argv: string[]): void {
     return;
   }
   const record = recordOf(flags.outputPath);
-  const tables = record ? allRecordUiIds(record) : { ids: new Set<string>(), tables: 0 };
+  const tables = record ? allRecordUiIds(record, projectDir) : { ids: new Set<string>(), tables: 0 };
   const checked = checkCaseFile(caseFile ?? {}, projectDir, tables.tables > 0 ? tables.ids : null);
   const verdict = evaluate({ ...(parsed ?? {}), cases: checked.ids, source: parsed?.source ?? CASES_FILE });
   const findings = [...extra, ...checked.findings, ...verdict.findings, ...(reportTests ? checkVerified(caseFile ?? {}, reportTests) : [])];

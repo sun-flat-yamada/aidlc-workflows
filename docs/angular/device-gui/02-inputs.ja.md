@@ -17,6 +17,7 @@ your-device-gui/                          ← 対象の Angular 12 リポジト�
 │   ├── README.md                           入力の一覧・版・準備完了（DoR）の記録
 │   ├── requirements/REQ-<画面>-<名前>.md    I-01 要件
 │   ├── design/<screen>.html, <screen>.css   I-02 デザイン HTML/CSS（data-ui-id 付き）
+│   ├── design/<screen>.ui-ids.yaml          data-ui-id の手がかりの記録（aidlc angular-ui-ids --record が書く。差し替えのときに付け直す）
 │   ├── api/<device>-api.openapi.yaml        I-03 OpenAPI
 │   ├── api/examples/*.json                  I-07 実機の応答サンプル（任意）
 │   ├── api/sources/                         OpenAPI のたたき台の元データ（OpenAPI が無いとき。任意の形）
@@ -24,6 +25,9 @@ your-device-gui/                          ← 対象の Angular 12 リポジト�
 │   ├── device/device-model.yaml             I-04 装置モデル（状態・コマンド・安全制約・エラー表・時間）
 │   ├── device/panel-constraints.md          I-05 画面・操作環境の制約
 │   ├── tests/acceptance-cases.md            I-06 受け入れケース（.md / .yaml / .json / .xlsx / .csv）
+│   ├── bindings/<screen>.ui-bindings.yaml   I-10 画面と API の対応表（要素 × 操作 × 表示 × 押せる状態 × 確認）
+│   ├── bindings/bindings-review.md          対応表のたたき台で人が決めることの表（angular-bindings-check --review が書く）
+│   ├── ci/device-gui-checks.sh              すべての検査を順に走らせる（CI と手元。kit が置く）
 │   ├── project-memory.md                    I-08 の下書き（P0 で aidlc/…/memory/project.md へ写す）
 │   └── prompts/                             工程ごとの依頼文（kit が置く）
 ├── acceptance/                             受け入れ E2E（判断 D-03 = A のとき。P6 で AI が作る）
@@ -36,7 +40,7 @@ your-device-gui/                          ← 対象の Angular 12 リポジト�
         └── intents/<intent>/               各工程の成果物（AI が書き、人がゲートで承認）
 ```
 
-> パスは目安です。変えるときは `docs/device-gui/README.md` の一覧と、装置モデルの `apiSpecs`、UI Bindings の `apiSpecs`・`design` を合わせます（プロジェクト相対パス）。
+> パスは目安です。変えるときは `docs/device-gui/README.md` の一覧と、装置モデルの `apiSpecs`、対応表（UI Bindings）の `apiSpecs`・`design`、CI の雛形の `DEVICE_GUI_DIR` を合わせます（プロジェクト相対パス）。
 
 ---
 
@@ -53,9 +57,10 @@ your-device-gui/                          ← 対象の Angular 12 リポジト�
 | I-07 | 実機の応答サンプル | JSON（1 応答 1 ファイル） | `docs/device-gui/api/examples/` | 装置担当（実機・試作機から採取） | 推奨 | P4 で OpenAPI と突き合わせる |
 | I-08 | プロジェクト規約 | Markdown | `aidlc/spaces/<space>/memory/project.md` | 開発リーダー | 必須 | AI-DLC が全工程で読む |
 | I-09 | 装置のドメイン知識 | Markdown（取扱説明書・用語集の抜粋） | `aidlc/spaces/<space>/knowledge/device/` | 装置担当 | 推奨 | AI-DLC が必要なときに読む |
+| I-10 | 画面と API の対応表 | YAML（`<screen>.ui-bindings.yaml`。UI Bindings と同じ書式） | `docs/device-gui/bindings/` | 装置担当 + 要件担当（たたき台は AI。安全の責任者が確認ダイアログと状態条件を確かめる） | 必須（装置を変えるコマンドがある画面） | `angular-bindings-check`（`--coverage`）、`angular-device-check` Level 3、`angular-binding-tests` |
 
 **AI が書いて人が承認するもの**（インプットではない）: P1 の codekb と流用カタログ、P3 の `requirements.md`、P4 の `contract-summary.md`、
-P5 の `## UI Bindings`、P7 の Change Impact Map、P6〜P8 の E2E テスト。人はそれらを**ゲートで承認する**ことで確定させます。
+P5 の `frontend-components.md`（`## UI Bindings` は I-10 を指すだけ）、P6 のテストの観点 `binding-tests.md`、P7 の Change Impact Map、P6〜P8 の E2E テスト。人はそれらを**ゲートで承認する**ことで確定させます。
 
 ### 情報の持ち主（食い違ったときに勝つもの）
 
@@ -65,7 +70,7 @@ P5 の `## UI Bindings`、P7 の Change Impact Map、P6〜P8 の E2E テスト�
 | 見た目・文言・レイアウト | I-02 デザイン HTML/CSS | `data-ui-id` |
 | 通信（パス・メソッド・型・ステータス） | I-03 OpenAPI | `operationId` |
 | 装置の状態・どの状態で何を許すか・安全 | I-04 装置モデル | 装置状態名・`operationId`・`SAF-*` |
-| 画面の振る舞い（どの要素が何を呼び、待ち・成功・失敗でどうなるか） | `## UI Bindings`（P5 で確定） | `ui-id` × `operationId` |
+| 画面の振る舞い（どの要素が何を呼び、何を表示し、どの装置状態で押せ、確認が要るか。待ち・成功・失敗でどうなるか） | I-10 画面と API の対応表（P2 で確定） | `ui-id` × `operationId` |
 | 合格の基準 | I-06 受け入れケース | テスト ID（`ST-*`） |
 
 AI は食い違いを自分で埋めず、`Assumptions` に書くか質問します（`angular` プラグインの規約）。**安全に関わる食い違いは必ず質問**にさせます（skills に明記済み）。
@@ -98,9 +103,16 @@ AI は食い違いを自分で埋めず、`Assumptions` に書くか質問しま
 | テストが確かめる値 | 色など、テストで確かめる CSS の値には `/* (test) */` と書いておく |
 | 装飾だけの要素 | 振る舞いを持たない要素に ID を付けたら、UI Bindings の `static:` に並べる |
 
-- **ID の付与は AI に案を出させてよい**（skill `device-gui-design-ui-ids`）。ただし案は差分で示させ、デザイナーか開発リーダーが承認してから取り込みます。
-  一度付けた ID は、ケースとコードが参照するので変えません。
-- **検査**: P5 で `angular-bindings-check` が、デザインの `data-ui-id` と UI Bindings の要素が 1 対 1 か（過不足・重複）を確かめます。P7 で生成したテンプレートにも同じ ID があるかを確かめます。
+- **デザイナーの HTML には `data-ui-id` が付いていないのがふつうです。** AI に付けさせます（skill `device-gui-design-ui-ids`）。
+  属性を足すのは道具 `aidlc angular-ui-ids` で、開始タグに ` data-ui-id="…"` を差し込むだけです（文言・構造・クラス・改行は変えない）。
+  AI は要素の番号と名前の表を出し、デザイナーか開発リーダーが承認してから `--assign <番号>=<ui-id> --write` で付けます。
+  一度付けた ID は、対応表・ケース・コードが参照するので変えません。
+- **差し替えに備えて記録する**: 付けたら `--record design/<screen>.ui-ids.yaml` で、各 ID の手がかり（タグ・文言・クラス・属性・親の文言・順番）を記録します。
+  デザイナーが新しい版（ID の無い HTML）を届けたら、`--apply design/<screen>.ui-ids.yaml` で付け直します。一致度で要素を選び、
+  曖昧なもの・見つからないもの・新しく足された押せる要素は付けずに一覧にするので、AI が名前の案を出し、人が承認します。
+- **押せる要素は必ず ID か `data-ui-ignore`**: ボタン・入力欄・選択肢・リンク・`role="button"` などに ID が無いと、`aidlc angular-ui-ids` と
+  `angular-bindings-check` がエラーにします。画面の一部でない要素（別画面へのリンクなど）には `data-ui-ignore="<理由>"` を付けます。
+- **検査**: `angular-bindings-check` が、デザインの `data-ui-id` と対応表の要素が 1 対 1 か（過不足・重複）を確かめます。P7 で生成したテンプレートにも同じ ID があるかを確かめます。
 - **実例**: [dashboard.html](example/docs/device-gui/design/dashboard.html)・[dashboard.css](example/docs/device-gui/design/dashboard.css)
 
 ---
@@ -273,7 +285,37 @@ AI-DLC が全工程で読む、このプロジェクト固有の規則です。�
 
 ---
 
-## 10. 準備完了の定義（Definition of Ready）<a id="definition-of-ready"></a>
+## 10. I-10 画面と API の対応表（`<screen>.ui-bindings.yaml`）<a id="ui-bindings-file"></a>
+
+デザインの要素ごとに、**どの API 操作を呼ぶか**・**どの項目を表示するか**・**どの装置状態で押せるか**・**確認ダイアログが要るか**を書く、対応の正本です。
+これまで AI が機能設計（P5）で `frontend-components.md` に書いていた `## UI Bindings` を、P2 で人が確定する入力に前倒ししたものです。
+P5 の `frontend-components.md` は表を写さず `bindingsFile:` で指すだけにし、表を 2 か所に持ちません。
+
+- **形式**: YAML。1 画面 1 ファイル。書式は `angular` プラグインの UI Bindings と同じ（`screens.<id>.elements.<ui-id>` に `kind`・`source`・`enabledWhen`・`visibleWhen`・`on.press`）。
+  雛形 [ui-bindings.template.yaml](kit/templates/bindings/ui-bindings.template.yaml)、式の語彙と写し方は skill `device-gui-bindings`。
+
+| 書くこと | 書き方 | 装置モデルからの写し方 |
+| --- | --- | --- |
+| 呼ぶ API | `on.press.call: <operationId>`（本文は `request`、結果は `success`・`errors.<種類>`） | コマンドのキー |
+| 表示する項目 | `source: { call, poll, path }`、値ごとの見た目は `map` | `state.source`・`timing` |
+| 押せる状態 | `enabledWhen`（`device.state`・`device.stale`・`device.<項目>`・画面の `state`） | `allowedIn`、`stale`・`lockout`・`interlock` の制約 |
+| 確認ダイアログ | `on.press.confirm: { dialog, message }` と、ダイアログのボタンの `confirms`・`cancels` | `confirm: required` |
+| 非常停止 | `enabledWhen`・`visibleWhen`・`confirm`・`transition` を**付けない** | `priority: emergency` |
+| 画面に出さない操作 | 表の先頭の `unbound: { <operationId>: "<理由>" }` | — |
+
+- **作り方**: skill `device-gui-bindings-draft` が、デザイン・OpenAPI・装置モデル・要件からたたき台を作ります。根拠は `x-draft-source`、
+  人が決めることは `x-review`（OpenAPI のたたき台と同じ印）。`aidlc angular-bindings-check <file> --review bindings/bindings-review.md` が答える表を書き、
+  装置担当・要件担当・安全の責任者が答えます。AI が反映して印を消し、印が 0 になったものが I-10 です。
+- **双方向の網羅**（`aidlc angular-bindings-check docs/device-gui/bindings/*.ui-bindings.yaml --coverage`。CI でも走る）:
+  - デザインの側: 押せるのに ID の無い要素、ID はあるが表に無い要素、`on` の無いボタン、`bind` の無い入力、押せるのに `static` に入れた要素 → エラー
+  - API の側: どの要素からも呼ばれない操作（`unbound:` と、OpenAPI の `x-ui-binding: shared` を除く）→ エラー
+  - 安全の側（`aidlc angular-device-check --bindings`）: 状態条件の無いコマンド、確認ダイアログの無い確認付きコマンド、条件の付いた非常停止、画面から呼ばれないコマンド → エラー
+- **テストへ**: `aidlc angular-binding-tests` が表と装置モデルからテストの観点（`BT-<ui-id>-<観点>`）を作り、受け入れケースとスペックの題名に照合します（P6・P7）。
+- **実例**: [dashboard.ui-bindings.yaml](example/docs/device-gui/bindings/dashboard.ui-bindings.yaml)（確定版）、[ui-bindings-draft.yaml](example/expected-outputs/ui-bindings-draft.yaml)（たたき台。印 5 件）
+
+---
+
+## 11. 準備完了の定義（Definition of Ready）<a id="definition-of-ready"></a>
 
 P3 以降へ進む前に、次がすべて満たされていること。`docs/device-gui/README.md` のチェックリストに日付と確認者を残します（skill `device-gui-inputs-ready` が点検を手伝います）。
 
@@ -284,6 +326,9 @@ P3 以降へ進む前に、次がすべて満たされていること。`docs/de
 - [ ] I-05 画面・操作環境の制約が表で書かれている
 - [ ] I-06 受け入れケースを `aidlc angular-cases docs/device-gui/tests/<file> --out /tmp/cases` で変換でき、警告を人が判断した。すべての `SAF-*` に項目がある
 - [ ] I-08 `project.md` に版・コマンド・共通部品・禁止事項・判断 D-01〜D-05 がある
+- [ ] I-02 のデザインが `aidlc angular-ui-ids` でエラー 0 で、記録 `design/<screen>.ui-ids.yaml` がある
+- [ ] I-10 `aidlc angular-bindings-check docs/device-gui/bindings/*.ui-bindings.yaml --coverage` がエラー 0（`x-review` が残っていない）。安全の責任者が `binding-matrix.md` で確認ダイアログと状態条件を確かめた
+- [ ] `DEVICE_GUI_SPECS= bash docs/device-gui/ci/device-gui-checks.sh` がエラー 0
 - [ ] 入力の版（ファイルの git のコミット）を `docs/device-gui/README.md` に記録した
 
 ---

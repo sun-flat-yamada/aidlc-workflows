@@ -1,11 +1,22 @@
 # P2 入力の準備完了（Gate 0）
 
-## 2-2 デザインに data-ui-id の案を付ける
+## 2-2 デザインに data-ui-id を付ける
 
 ```text
 skill device-gui-design-ui-ids に従って、docs/device-gui/design/<screen>.html に data-ui-id を付ける案を出してください。
+aidlc angular-ui-ids で要素の番号と、ID の無い押せる要素を確かめ、名前の表（番号・ui-id・要素・関係するコマンド）を見せてください。
 要件 docs/device-gui/requirements/<REQ>.md と装置モデル docs/device-gui/device/device-model.yaml（あれば）から、
-画面にあるべきなのに HTML に無い要素も質問として挙げてください。HTML の構造・クラス・文言は変えず、差分の案だけを出してください。
+画面にあるべきなのに HTML に無い要素も質問として挙げてください。HTML は手で書き換えず、承認の後に --assign と --write で付け、
+--record docs/device-gui/design/<screen>.ui-ids.yaml で記録してください。
+```
+
+### デザイナーが HTML を差し替えたとき
+
+```text
+skill device-gui-design-ui-ids の手順 B に従って、新しい docs/device-gui/design/<screen>.html に、
+記録 docs/device-gui/design/<screen>.ui-ids.yaml から data-ui-id を付け直す案を見せてください（まだ書き込まない）。
+曖昧なもの・見つからないもの・新しく足された押せる要素は、候補と名前の案を表にして質問してください。
+承認の後に書き込み、記録を取り直し、対応表との食い違いを angular-bindings-check で一覧にしてください。
 ```
 
 ## 2-3b OpenAPI のたたき台を作る（OpenAPI がまだ無いとき）
@@ -51,6 +62,27 @@ skill device-gui-device-model に従って、docs/device-gui/device/device-model
 skill device-gui-test-first に従って、docs/device-gui/tests/acceptance-cases.md の下書きを作ってください。
 すべての SAF-* を、それを確かめる項目の要求 ID で確かめ、「押せない」「送信されない」の否定のケースを入れてください。
 書いたら aidlc angular-cases と aidlc angular-device-check --cases で警告とエラーを 0 にしてから見せてください。
+```
+
+## 2-7b 画面と API の対応表のたたき台（I-10）
+
+```text
+skill device-gui-bindings-draft に従って、docs/device-gui/bindings/<screen>.ui-bindings.yaml に画面と API の対応表のたたき台を作ってください。
+元: デザイン docs/device-gui/design/<screen>.html（data-ui-id 付き）・.css、OpenAPI docs/device-gui/api/<file>.openapi.yaml、
+装置モデル docs/device-gui/device/device-model.yaml、要件 docs/device-gui/requirements/<REQ>.md。
+装置モデルの allowedIn・confirm・priority・safety は enabledWhen・confirm・transition に写し、非常停止には何も付けないでください。
+元に無いこと（文言・見た目・押せる条件の細部）は推測で書かず、x-review の印を付けて質問にしてください。安全に関わるものは safety: true。
+各要素に x-draft-source で根拠を付けてください。書いたら次を実行し、x-review 以外のエラーを 0 にしてから、決めてほしいことの表を見せてください。
+aidlc angular-bindings-check docs/device-gui/bindings/<screen>.ui-bindings.yaml --review docs/device-gui/bindings/bindings-review.md
+aidlc angular-device-check docs/device-gui/device/device-model.yaml --bindings docs/device-gui/bindings/<screen>.ui-bindings.yaml
+```
+
+答えは `bindings-review.md` の「Answer」欄に書き、答えた人と日付を添えてコミットしてから渡します。
+
+```text
+bindings-review.md の答えを反映して、docs/device-gui/bindings/<screen>.ui-bindings.yaml を直してください。
+反映した項目の x-review だけを消し、答えが無い項目は残してください。全部消えたら
+aidlc angular-bindings-check docs/device-gui/bindings/*.ui-bindings.yaml --coverage をエラー 0 にしてください。
 ```
 
 ## 2-8 準備完了の点検

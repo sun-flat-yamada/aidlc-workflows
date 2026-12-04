@@ -7,7 +7,7 @@
 ```text
 kit/
 ├── install.sh          対象リポジトリへ置く（既存は上書きしない）
-├── skills/             12 個の skills（device-gui-*/SKILL.md）
+├── skills/             13 個の skills（device-gui-*/SKILL.md）
 ├── prompts/            工程 P0〜P9 と随時（R-*）の依頼文 13 本（README.md を含む）
 └── templates/          人が用意するインプットの雛形 → 対象の docs/device-gui/ へ
 ```
@@ -38,11 +38,13 @@ bash <aidlc-fork>/docs/angular/device-gui/kit/install.sh /path/to/your-device-gu
 | `prompts/*.md` | `docs/device-gui/prompts/` | 工程ごとに `<...>` を埋めて貼る |
 | `templates/README.md` | `docs/device-gui/README.md` | 入力の一覧に担当者を書く。準備完了（DoR）の記録に使う |
 | `templates/requirements/REQ-TEMPLATE.md` | `docs/device-gui/requirements/` | コピーして `REQ-<領域>-<名前>.md` を書く（I-01） |
-| `templates/design/README.md` | `docs/device-gui/design/` | デザイン HTML/CSS を置く（I-02）。`data-ui-id` の規則 |
+| `templates/design/README.md` | `docs/device-gui/design/` | デザイン HTML/CSS を置く（I-02）。`data-ui-id` は skill `device-gui-design-ui-ids` と `aidlc angular-ui-ids` で付け、差し替えのときは記録 `<screen>.ui-ids.yaml` から付け直す |
 | `templates/api/README.md`・`api/examples/README.md`・`api/sources/README.md` | `docs/device-gui/api/` | OpenAPI（I-03）と実機の応答サンプル（I-07）を置く。OpenAPI が無ければ元データを `sources/` に置き、skill `device-gui-openapi-draft` にたたき台を作らせる |
 | `templates/device/device-model.yaml` | `docs/device-gui/device/` | 装置担当が埋める（I-04）。**埋めるまで検査はわざと失敗する** |
 | `templates/device/panel-constraints.md` | `docs/device-gui/device/` | 画面・操作環境の制約を書く（I-05） |
 | `templates/tests/acceptance-cases.md` | `docs/device-gui/tests/` | テスト担当が観点・条件・項目を書く（I-06） |
+| `templates/bindings/README.md`・`ui-bindings.template.yaml` | `docs/device-gui/bindings/` | 画面と API の対応表（I-10）を置く。skill `device-gui-bindings-draft` にたたき台を作らせ、人が `x-review` に答えて確定する |
+| `templates/ci/device-gui-checks.sh`・`.yml`・`README.md` | `docs/device-gui/ci/` | すべての検査を順に走らせる。`.yml` は `.github/workflows/` に写して AI-DLC の導入の段を埋める |
 | `templates/project-memory.md` | `docs/device-gui/project-memory.md` | 埋めてから `aidlc/spaces/<space>/memory/project.md` に写す（I-08） |
 
 各インプットの中身と書き方は [02. インプットの定義と配置](../02-inputs.ja.md)、書き終えた形は [実例](../example/README.ja.md) を見てください。

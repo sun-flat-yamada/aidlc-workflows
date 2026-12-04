@@ -37,6 +37,10 @@ acceptance/
 7. **確かめた証跡**: 期待は下の補助関数で確かめる。確かめが通った直後に注記 `aidlc-verified`（`<ケース ID>:ui:<i>`・`:css:<i>`・`:api:<i>`）が付き、
    ゲート（`angular-acceptance-gate`）が Playwright の JSON レポートで全期待の注記がそろっているかを突き合わせる。
    補助関数は `if`・ループ・握りつぶす `try-catch`・早い `return` の中で呼ばない（`angular-test-integrity` が見つける）。
+8. **対応表の観点**: 受け入れケースのほかに、対応表から作ったテストの観点 `binding-tests.md`（`aidlc angular-binding-tests`）のうち、
+   `level` が `e2e`・`both` で、受け入れケースが覆っていない（`Acceptance cases` 列が **none**）安全の観点を、1 観点 1 つの `test()` にする。
+   タイトルは観点の ID から始める（`test('BT-estop-button-stale: 通信途絶中も非常停止を送る', ...)`）。装置の状態は状態取得のモック応答で作る。
+   ケース由来のテストと混ぜない（`<screen>.binding.spec.ts` に分ける）。
 
 ## 期待の確かめ方（`expect-case.ts`）
 
@@ -87,6 +91,13 @@ APP_NODE="<アプリ用 Node の node 実行ファイル>" PLAYWRIGHT_JSON_OUTPU
 `angular-acceptance-results.json` の `report` に、この JSON レポートのパスを書く。ゲートはテストの合否と注記を自己申告の `tests` ではなくこのレポートから読む。
 
 P6 では画面がまだ無いので**全件失敗するのが正しい**。失敗の理由が「要素が無い」であることを確かめる（テスト自身の誤りで落ちていないか）。
+
+観点の取りこぼしを確かめる（単体テストと合わせて、安全の観点がすべてどこかで確かめられていること）:
+
+```bash
+aidlc angular-binding-tests docs/device-gui/bindings/*.ui-bindings.yaml --model docs/device-gui/device/device-model.yaml \
+  --cases <record>/construction/build-and-test/angular-acceptance-cases.json --specs acceptance --specs src --out <record>/construction/build-and-test/
+```
 
 ## 失敗の直し方（P8。`angular` プラグインの Step 9a）
 

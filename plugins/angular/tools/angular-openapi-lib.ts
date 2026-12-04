@@ -200,10 +200,10 @@ export function checkOpenApi(docs: OpenApiDoc[]): { result: CheckResult; marks: 
 const cell = (s: string) => s.replace(/\|/g, "\\|").replace(/\n/g, " ");
 
 /** The open review marks as a table people answer in, safety first. */
-export function renderReview(marks: ReviewMark[]): string {
+export function renderReview(marks: ReviewMark[], title = "OpenAPI"): string {
   const rows = [...marks].sort((a, b) => Number(b.safety) - Number(a.safety));
   const lines = [
-    "# OpenAPI: open review items",
+    `# ${title}: open review items`,
     "",
     `${rows.length} item(s). Answer each one, change the document, then delete its \`x-review\`.`,
     "",

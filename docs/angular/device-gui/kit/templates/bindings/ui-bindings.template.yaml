@@ -1,0 +1,50 @@
+# 画面と API の対応表（I-10）の雛形。<screen>.ui-bindings.yaml という名前で写して使う（この名前のままでは検査に拾われない）。
+# 書き方: aidlc-workflows（fork/custom-for-angular）の docs/angular/device-gui/02-inputs.ja.md §10
+# たたき台は skill device-gui-bindings-draft が作る。人が決めることは x-review、根拠は x-draft-source（どちらも文字列は引用符で囲む）。
+# 検査: aidlc angular-bindings-check docs/device-gui/bindings/*.ui-bindings.yaml --coverage
+apiSpecs: [docs/device-gui/api/<device>-api.openapi.yaml]
+# 画面に出さない操作（どの要素からも呼ばない）と、その理由
+unbound: {}
+screens:
+  <screen>:
+    route: /<screen>
+    requirements: [<FR-...>]
+    design: docs/device-gui/design/<screen>.html
+    states: [loading, ready, sending, error]          # 画面の状態（装置の状態ではない）
+    initial: loading
+    onEnter: { call: <getDeviceStatus>, success: { transition: ready }, errors: { default: { transition: error, show: message.<statusFailed> } } }
+    static: [<screen>-page]                           # 押さず、値も出さない要素（画面の外枠など）
+    elements:
+      <device-state-badge>:                           # 表示: 応答の項目を出す
+        kind: indicator
+        source: { call: <getDeviceStatus>, poll: <1s>, path: $.<state> }
+        map: { <idle>: <badge--idle>, <running>: <badge--running> }
+      <start-button>:                                 # コマンド: 装置モデルの allowedIn・confirm・safety を写す
+        kind: button
+        enabledWhen: "!device.stale && device.state == '<idle>' && state == 'ready'"
+        on:
+          press:
+            confirm: { dialog: <start-confirm>, message: "<確認の文言を一字一句>" }
+            call: <startRun>
+            transition: sending
+            success: { transition: ready }
+            errors:
+              <state-conflict>: { transition: ready, show: message.<stateConflict> }
+              default: { transition: ready, show: message.<failed> }
+      <start-confirm>:
+        kind: container
+        visibleWhen: "confirming == '<start-button>'"
+      <start-confirm-ok>:
+        kind: button
+        on: { press: { confirms: <start-button> } }
+      <start-confirm-cancel>:
+        kind: button
+        on: { press: { cancels: <start-button> } }
+      <estop-button>:                                 # 非常停止: enabledWhen・visibleWhen・confirm・transition を付けない
+        kind: button
+        on:
+          press:
+            call: <emergencyStop>
+            success: { show: message.<estopSent> }
+            errors:
+              default: { show: message.<estopFailed> }

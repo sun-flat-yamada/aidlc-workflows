@@ -1,0 +1,26 @@
+# GitHub Actions の例（対象リポジトリの .github/workflows/ に写して使う）。
+# docs/device-gui/ やアプリのソースが変わった PR で、装置制御 GUI の検査をすべて走らせる。
+name: device-gui-checks
+on:
+  pull_request:
+    paths:
+      - "docs/device-gui/**"
+      - "src/**"
+      - "e2e/**"
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      # AI-DLC 本体と angular プラグインを入れる。手元と同じ手順（docs/angular/01-setup.ja.md の §2〜§4）をここに書く。
+      - name: Install AI-DLC with the angular plugin
+        run: echo "<チームの導入手順に置き換える>" && exit 1
+      - name: Device GUI checks
+        run: bash docs/device-gui/ci/device-gui-checks.sh
+      - name: Keep the reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: device-gui-reports
+          path: device-gui-reports/
