@@ -14,7 +14,7 @@
 | 装置モデル | `state.values`・`state.source: { call: getDeviceStatus, path: $.state, poll: 1s }`・`timing.requestTimeout` |
 | UI Bindings | 状態を表示する要素に `source: { call: getDeviceStatus, poll: 1s, path: $.state }` と `map`（値 → CSS クラス）。同じ `call` の要素は 1 本の流れを共有する |
 | ケース | 各状態の表示名と色（`期待CSS`）。モックで状態を作る |
-| 実装 | 画面に 1 つの `DeviceStatusStore`（[04 §3](04-angular12.ja.md#3-装置状態のストアポーリングと鮮度)）。`exhaustMap` で前の要求を待つ。画面を離れたら止める |
+| 実装 | 画面に 1 つの `DeviceStatusStore`（[04 §3](04-angular12.ja.md#device-state-store-polling)）。`exhaustMap` で前の要求を待つ。画面を離れたら止める |
 
 注意: GUI は**装置の状態を自分で推測して進めない**（「開始を送ったから運転中のはず」としない）。表示は常に読んだ値で、コマンドの後は読み直す。
 

@@ -6,7 +6,7 @@
 
 ---
 
-## 1. 前提ツール
+## 1. 前提ツール<a id="prerequisites"></a>
 
 人間がローカルマシンに用意するツールです。
 
@@ -82,7 +82,7 @@ AI-DLC は上位ディレクトリへ `.git` を遡らず、**実行したディ
 
 ---
 
-## 4. ハーネス別のプラグイン導入手順
+## 4. ハーネス別のプラグイン導入手順<a id="install-the-plugin-per-harness"></a>
 
 以下の `<aidlc-fork>` は手順 2-2 で clone した `aidlc-workflows` のパス、`<project>` は対象 Angular プロジェクトのパスに読み替えてください。
 
@@ -159,7 +159,7 @@ aidlc engine plugin sync
 
 ---
 
-## 5. Angular CLI MCP サーバーの設定（任意・推奨）
+## 5. Angular CLI MCP サーバーの設定（任意・推奨）<a id="angular-cli-mcp-setup"></a>
 
 対象プロジェクトに `@angular/cli >= 20.2` が入っている場合、Angular CLI 内蔵の MCP サーバーを登録すると、既存解析とコード生成で `list_projects`・`get_best_practices`・`onpush_zoneless_migration` が決定的に使えるようになります。
 
@@ -188,7 +188,7 @@ aidlc angular-mcp --remove
 
 ---
 
-## 6. `graphify` の導入（任意・網羅検算用）
+## 6. `graphify` の導入（任意・網羅検算用）<a id="install-graphify"></a>
 
 `codebase-atlas` プラグインで「既存ソースファイルの全数に対する網羅性チェック（`atlas-coverage`）」を使う場合のみ、検証済みコミットに固定して `graphify` を導入します。
 

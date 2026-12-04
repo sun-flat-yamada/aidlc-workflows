@@ -23,13 +23,13 @@ flowchart LR
 
 | 区分 | 用意するもの | 必須 / 任意 | 配置場所 | 詳細 |
 | --- | --- | --- | --- | --- |
-| 環境ツール | 対応ハーネス（Claude Code / Codex / Kiro / Cursor / opencode / Copilot）・Git・Bun | 必須 | ローカルマシン | [導入手順](docs/angular/01-setup.ja.md#1-前提ツール) |
-| 環境ツール | Angular プロジェクト側の Node.js・`@angular/cli`（MCP を使う場合は `20.2` 以上） | 必須（MCP は任意） | 対象 Angular リポジトリ | [導入手順](docs/angular/01-setup.ja.md#5-angular-cli-mcp-サーバーの設定任意推奨) |
-| 環境ツール | Python 3.11+ / `uv` + 検証済みコミットの `graphify` | 任意（網羅検算用） | ローカルマシン | [導入手順](docs/angular/01-setup.ja.md#6-graphify-の導入任意網羅検算用) |
-| 入力物 | 要件ドキュメント（機能要件 `FR*`・受け入れ基準 `AC*`） | 必須 | 対象リポジトリ（例: `docs/specs/`）またはチャットで提示 | [入力物と配置場所](docs/angular/02-inputs.ja.md#1-要件ドキュメント必須) |
-| 入力物 | OpenAPI 仕様（`operationId` 付き `.yaml` / `.json`） | API ありなら推奨 | 対象リポジトリ（例: `docs/api/openapi.yaml`） | [入力物と配置場所](docs/angular/02-inputs.ja.md#2-openapi-仕様api-がある場合は推奨) |
-| 入力物 | デザインモックアップ HTML/CSS（`data-ui-id` 付き） | UI ありなら推奨 | 対象リポジトリ（例: `docs/design/*.html`） | [入力物と配置場所](docs/angular/02-inputs.ja.md#3-デザインモックアップ-htmlcssui-がある場合は推奨) |
-| 入力物 | 人間が書いた受け入れ試験仕様（表: `.xlsx` / `.csv`、テストファーストの観点・条件・項目: `.md` / `.txt` / `.json` / `.yaml`） | 推奨（最終ゲート） | 対象リポジトリ（例: `docs/tests/acceptance-cases.xlsx`） | [入力物と配置場所](docs/angular/02-inputs.ja.md#4-人間が書いた受け入れ試験仕様最終ゲート推奨) |
+| 環境ツール | 対応ハーネス（Claude Code / Codex / Kiro / Cursor / opencode / Copilot）・Git・Bun | 必須 | ローカルマシン | [導入手順](docs/angular/01-setup.ja.md#prerequisites) |
+| 環境ツール | Angular プロジェクト側の Node.js・`@angular/cli`（MCP を使う場合は `20.2` 以上） | 必須（MCP は任意） | 対象 Angular リポジトリ | [導入手順](docs/angular/01-setup.ja.md#angular-cli-mcp-setup) |
+| 環境ツール | Python 3.11+ / `uv` + 検証済みコミットの `graphify` | 任意（網羅検算用） | ローカルマシン | [導入手順](docs/angular/01-setup.ja.md#install-graphify) |
+| 入力物 | 要件ドキュメント（機能要件 `FR*`・受け入れ基準 `AC*`） | 必須 | 対象リポジトリ（例: `docs/specs/`）またはチャットで提示 | [入力物と配置場所](docs/angular/02-inputs.ja.md#requirements-documents) |
+| 入力物 | OpenAPI 仕様（`operationId` 付き `.yaml` / `.json`） | API ありなら推奨 | 対象リポジトリ（例: `docs/api/openapi.yaml`） | [入力物と配置場所](docs/angular/02-inputs.ja.md#openapi-spec) |
+| 入力物 | デザインモックアップ HTML/CSS（`data-ui-id` 付き） | UI ありなら推奨 | 対象リポジトリ（例: `docs/design/*.html`） | [入力物と配置場所](docs/angular/02-inputs.ja.md#design-mockup) |
+| 入力物 | 人間が書いた受け入れ試験仕様（表: `.xlsx` / `.csv`、テストファーストの観点・条件・項目: `.md` / `.txt` / `.json` / `.yaml`） | 推奨（最終ゲート） | 対象リポジトリ（例: `docs/tests/acceptance-cases.xlsx`） | [入力物と配置場所](docs/angular/02-inputs.ja.md#human-acceptance-spec) |
 
 ## 最短スタート（Claude Code の例）
 
@@ -61,7 +61,7 @@ flowchart LR
    /plugin install aidlc-codebase-atlas@aidlc-plugins
    ```
 
-   セッションを開き直すと SessionStart フックが自動で合成（compose）します。Kiro / Codex など他ハーネスの手順は [導入手順](docs/angular/01-setup.ja.md#4-ハーネス別のプラグイン導入手順) を参照してください。
+   セッションを開き直すと SessionStart フックが自動で合成（compose）します。Kiro / Codex など他ハーネスの手順は [導入手順](docs/angular/01-setup.ja.md#install-the-plugin-per-harness) を参照してください。
 
 4. **（任意・推奨）Angular CLI MCP サーバーと `graphify` を有効化する**
 
