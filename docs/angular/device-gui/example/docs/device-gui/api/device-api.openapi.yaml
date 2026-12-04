@@ -1,0 +1,196 @@
+openapi: 3.0.3
+info:
+  title: Sample Process Unit API
+  version: 1.4.0
+  description: |
+    サンプル装置（恒温処理ユニット）の REST API。装置制御 GUI の実例用。
+    コマンドは受け付けた時点で 202 を返し、装置状態の変化は GET /device/status で確かめる。
+servers:
+  - url: /api/v1
+paths:
+  /device/status:
+    get:
+      operationId: getDeviceStatus
+      summary: 装置の現在状態
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeviceStatus" }
+        "503":
+          description: 装置が応答できない
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiError" }
+  /device/setpoint:
+    put:
+      operationId: putSetpoint
+      summary: 温度設定値を変える
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SetpointRequest" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeviceStatus" }
+        "400":
+          description: 範囲外
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiError" }
+        "409":
+          description: 今の状態では変えられない
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiError" }
+        "503":
+          description: 装置が処理中
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiError" }
+  /device/run/start:
+    post:
+      operationId: startRun
+      summary: 運転を開始する
+      responses:
+        "202": { $ref: "#/components/responses/Accepted" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "503": { $ref: "#/components/responses/Busy" }
+  /device/run/pause:
+    post:
+      operationId: pauseRun
+      summary: 運転を一時停止する
+      responses:
+        "202": { $ref: "#/components/responses/Accepted" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "503": { $ref: "#/components/responses/Busy" }
+  /device/run/resume:
+    post:
+      operationId: resumeRun
+      summary: 一時停止から再開する
+      responses:
+        "202": { $ref: "#/components/responses/Accepted" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "503": { $ref: "#/components/responses/Busy" }
+  /device/run/stop:
+    post:
+      operationId: stopRun
+      summary: 運転を停止する
+      responses:
+        "202": { $ref: "#/components/responses/Accepted" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "503": { $ref: "#/components/responses/Busy" }
+  /device/emergency-stop:
+    post:
+      operationId: emergencyStop
+      summary: 非常停止（どの状態でも受け付ける）
+      responses:
+        "202": { $ref: "#/components/responses/Accepted" }
+  /alarms:
+    get:
+      operationId: listAlarms
+      summary: 発生中の警報
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AlarmList" }
+        "503": { $ref: "#/components/responses/Busy" }
+  /alarms/ack:
+    post:
+      operationId: ackAlarms
+      summary: 警報を確認済みにする
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AckRequest" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AlarmList" }
+        "503": { $ref: "#/components/responses/Busy" }
+components:
+  responses:
+    Accepted:
+      description: 受け付けた（状態の変化は GET /device/status で確かめる）
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/CommandAccepted" }
+    Conflict:
+      description: 今の装置状態またはインターロックで受け付けない（code で区別する）
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ApiError" }
+    Busy:
+      description: 装置が処理中で応答できない
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ApiError" }
+  schemas:
+    DeviceState:
+      type: string
+      enum: [idle, preparing, running, paused, stopping, fault, maintenance]
+    DeviceStatus:
+      type: object
+      required: [state, temperature, setpoint, doorClosed, updatedAt]
+      properties:
+        state: { $ref: "#/components/schemas/DeviceState" }
+        temperature: { type: number, description: 槽内温度（℃、小数 1 桁） }
+        setpoint: { type: number, minimum: 20, maximum: 80, description: 設定温度（℃、整数） }
+        doorClosed: { type: boolean }
+        updatedAt: { type: string, format: date-time }
+    SetpointRequest:
+      type: object
+      required: [setpoint]
+      properties:
+        setpoint: { type: integer, minimum: 20, maximum: 80 }
+    CommandAccepted:
+      type: object
+      required: [accepted, state]
+      properties:
+        accepted: { type: boolean }
+        state: { $ref: "#/components/schemas/DeviceState" }
+    Alarm:
+      type: object
+      required: [id, code, severity, message, raisedAt, acknowledged]
+      properties:
+        id: { type: string }
+        code: { type: string }
+        severity: { type: string, enum: [warning, critical] }
+        message: { type: string }
+        raisedAt: { type: string, format: date-time }
+        acknowledged: { type: boolean }
+    AlarmList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Alarm" }
+    AckRequest:
+      type: object
+      required: [ids]
+      properties:
+        ids:
+          type: array
+          items: { type: string }
+    ApiError:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          description: INTERLOCK_DOOR_OPEN / STATE_CONFLICT / BUSY / OUT_OF_RANGE など
+        message: { type: string }
+        fieldErrors:
+          type: object
+          additionalProperties: { type: string }

@@ -33,6 +33,7 @@ import {
 } from "../tools/angular-cases-lib.ts";
 import { readXlsx } from "../tools/angular-xlsx.ts";
 import { run as runBindingsSensor } from "../tools/aidlc-sensor-angular-ui-bindings.ts";
+import { checkDevice, renderDeviceMatrix } from "../tools/angular-device-lib.ts";
 
 setDefaultTimeout(NATIVE_FIXTURE_SETUP_TIMEOUT_MS);
 
@@ -879,6 +880,167 @@ describe("angular-ui-bindings checks the table in levels", () => {
   });
 });
 
+describe("angular-device-check traces the device model to the screen and the cases", () => {
+  // The worked example of docs/angular/device-gui is the fixture: it must stay consistent.
+  const EXAMPLE = join(REPO_ROOT, "docs", "angular", "device-gui", "example");
+  const MODEL = join(EXAMPLE, "docs", "device-gui", "device", "device-model.yaml");
+  const BINDINGS = join(EXAMPLE, "expected-outputs", "frontend-components.md");
+  const CASES_MD = join(EXAMPLE, "docs", "device-gui", "tests", "acceptance-cases.md");
+
+  // biome-ignore lint/suspicious/noExplicitAny: the fixtures are YAML documents the tests mutate freely
+  type Yaml = Record<string, any>;
+  const load = () => ({
+    model: parseYaml(readFileSync(MODEL, "utf-8")) as Yaml,
+    table: parseYaml(extractBindingsYaml(readFileSync(BINDINGS, "utf-8")) ?? "") as Yaml,
+    cases: parseMarkdownDocument(readFileSync(CASES_MD, "utf-8"), "acceptance-cases.md").cases,
+  });
+  const run = (model: unknown, table: unknown, cases: unknown[] | null) =>
+    checkDevice({ model, projectDir: EXAMPLE, modelFile: MODEL, bindings: table ? [{ file: "fc.md", raw: table }] : [], cases: cases ? { cases: cases as never } : null });
+  const messages = (out: ReturnType<typeof run>, level: "findings" | "warnings" = "findings") => out.result[level].map((f) => `${f.where}: ${f.message}`).join("\n");
+
+  test("the worked example passes the bindings, case and device checks with no finding", () => {
+    const { model, table, cases } = load();
+    const out = run(model, table, cases);
+    expect(messages(out) + messages(out, "warnings")).toBe("");
+    expect(out.result.checked).toEqual(["model", "contract", "UI Bindings", "acceptance cases"]);
+    const bind = checkBindings(table, { projectDir: EXAMPLE, bindingsFile: BINDINGS, recordDir: null }).result;
+    expect(bind.findings).toEqual([]);
+    expect(bind.warnings).toEqual([]);
+    expect(cases.length).toBe(16);
+    const matrix = renderDeviceMatrix(out);
+    expect(matrix).toContain("| SAF-003 | emergency |");
+    expect(matrix).toContain("`estop-button`");
+  });
+
+  test("reports a broken model: unknown states, rules, kinds and an emergency command behind a confirmation", () => {
+    const { model } = load();
+    model.commands.startRun.allowedIn = ["idle", "warming"];
+    model.commands.pauseRun.safety = ["SAF-999"];
+    model.safety["SAF-001"].kind = "door";
+    model.commands.emergencyStop.confirm = "required";
+    model.transitions.push({ from: "idle", to: "nowhere", by: "jump" });
+    const text = messages(run(model, null, null));
+    expect(text).toContain('commands.startRun.allowedIn: "warming" is not a device state');
+    expect(text).toContain("commands.pauseRun.safety: SAF-999 is not a rule under safety");
+    expect(text).toContain("safety.SAF-001.kind: kind must be one of");
+    expect(text).toContain("commands.emergencyStop.confirm: an emergency command is never behind a confirmation");
+    expect(text).toContain('"nowhere" is not a device state');
+    expect(text).toContain('"jump" is not a command');
+  });
+
+  test("reports commands and the state source missing from the contract, and writes not in the model", () => {
+    const { model } = load();
+    model.commands.openDoor = { allowedIn: ["idle"] };
+    model.state.source.path = "$.mode";
+    delete model.commands.ackAlarms;
+    const out = run(model, null, null);
+    expect(messages(out)).toContain('commands.openDoor: operationId "openDoor" is not in the contract');
+    expect(messages(out)).toContain("state.source.path: $.mode is not in the getDeviceStatus response");
+    expect(messages(out, "warnings")).toContain("(ackAlarms) changes the device but is not a command of the model");
+    expect(out.result.not_checked).toEqual(["UI Bindings (no table given)", "acceptance cases (no angular-acceptance-cases.json given)"]);
+  });
+
+  test("an ungated restricted command, a missing confirmation and a gated emergency stop are found on the screen", () => {
+    const { model, table } = load();
+    const els = table.screens.dashboard.elements;
+    delete els["start-button"].enabledWhen;
+    delete els["stop-button"].on.press.confirm;
+    els["estop-button"].enabledWhen = "device.state == 'running'";
+    delete els["start-confirm-cancel"];
+    els["pause-button"].enabledWhen = "state == 'ready'";
+    const out = run(model, table, null);
+    const text = messages(out);
+    expect(text).toContain("start-button.enabledWhen: startRun is allowed only in idle; gate the element");
+    expect(text).toContain("stop-button.on.press: stopRun needs a confirmation");
+    expect(text).toContain("estop-button.enabledWhen: emergencyStop is the emergency command; its element is never disabled");
+    expect(text).toContain("pause-button.enabledWhen: pauseRun is allowed only in running; enabledWhen must test device.state positively");
+    expect(text).toContain("no element of screen dashboard has on.press.cancels: start-button");
+  });
+
+  test("a gate that lets a command through in a forbidden state is an error, however it is written", () => {
+    const gated = (gate: string) => {
+      const { model, table } = load();
+      table.screens.dashboard.elements["start-button"].enabledWhen = gate;
+      return messages(run(model, table, null));
+    };
+    const tail = " && device.doorClosed && !device.stale && state == 'ready'";
+    expect(gated(`true${tail}`)).toContain("enabledWhen must test device.state positively");
+    expect(gated(`device.state != 'idle'${tail}`)).toContain("enabledWhen must test device.state positively");
+    expect(gated(`device.isIdle${tail}`)).toContain("enabledWhen must test device.state positively");
+    expect(gated(`device.state == 'idle'${tail} || true`)).toContain("enabledWhen must test device.state positively");
+    expect(gated(`['idle','running'].includes(device.state)${tail}`)).toContain("lets startRun be sent in 'running'");
+    expect(gated(`device.state == 'idle' && device.doorClosed && state == 'ready'`)).toContain("must not be sent while the device state is stale");
+    expect(gated(`device.state == 'idle' && device.doorClosed && !device.stale`)).toContain("must not be sent while another command is in flight");
+    expect(gated(`(device.state == 'idle' || device.state === "idle")${tail}`)).toBe("");
+  });
+
+  test("the emergency stop cannot be hidden, delayed, moved off a press or dropped from the screen", () => {
+    const { model, table } = load();
+    const estop = table.screens.dashboard.elements["estop-button"];
+    estop.enabledWhen = "device.connected";
+    estop.visibleWhen = "state == 'ready'";
+    estop.on.longPress = { ...estop.on.press, transition: "sending" };
+    delete estop.on.press;
+    const text = messages(run(model, table, null));
+    expect(text).toContain("its element is never disabled");
+    expect(text).toContain("its element is always shown");
+    expect(text).toContain("estop-button.on.longPress: emergencyStop is a device command; it is sent only when the person presses");
+    expect(text).toContain("it does not wait in a screen state");
+    const { model: m2, table: t2 } = load();
+    m2.commands.emergencyStop.ui = "none";
+    delete t2.screens.dashboard.elements["estop-button"].on;
+    const text2 = messages(run(m2, t2, null));
+    expect(text2).toContain("commands.emergencyStop.ui: an emergency command always has a screen element");
+    expect(text2).toContain("commands.emergencyStop: no screen element sends the emergency command");
+  });
+
+  test("a command sent on entering a screen, and a model left with placeholders, are errors", () => {
+    const { model, table } = load();
+    table.screens.dashboard.onEnter = { call: "startRun" };
+    expect(messages(run(model, table, null))).toContain("screens.dashboard.onEnter.call: startRun is a device command");
+    const { model: m2 } = load();
+    m2.device = "<device-id>";
+    m2.safety["SAF-001"].statement = "UNKNOWN";
+    const text = messages(run(m2, null, null));
+    expect(text).toContain('not filled in yet (template placeholder or UNKNOWN): device: "<device-id>"');
+    expect(text).toContain("safety.SAF-001.statement");
+  });
+
+  test("a safety rule no case verifies is an error; a command no case asserts is a warning", () => {
+    const { model, table, cases } = load();
+    const kept = cases.filter((c) => !(c.requirements ?? []).includes("SAF-003") && !c.expectedApi.some((r) => r.path.endsWith("/alarms/ack")));
+    const out = run(model, table, kept);
+    expect(messages(out)).toContain("safety.SAF-003: no acceptance case verifies SAF-003");
+    expect(messages(out, "warnings")).toContain("commands.ackAlarms: no acceptance case expects the request POST /alarms/ack");
+  });
+
+  test("the command reads an intent record, writes the matrix and exits 1 on an error", () => {
+    const project = mkdtempSync(join(tmpdir(), "aidlc-angular-device-"));
+    try {
+      cpSync(join(EXAMPLE, "docs"), join(project, "docs"), { recursive: true });
+      const record = join(project, "aidlc", "spaces", "default", "intents", "i1");
+      mkdirSync(join(record, "construction", "dashboard", "functional-design"), { recursive: true });
+      cpSync(BINDINGS, join(record, "construction", "dashboard", "functional-design", "frontend-components.md"));
+      const opts = { timeout: remainingOperationTimeoutMs(NATIVE_STARTUP_TIMEOUT_MS), encoding: "utf-8" as const, env: { ...process.env, AIDLC_PROJECT_DIR: project } };
+      const conv = spawnSync(process.execPath, [join(PLUGIN_ROOT, "tools", "angular-cases.ts"), "docs/device-gui/tests/acceptance-cases.md", "--out", join(record, "construction", "build-and-test")], opts);
+      expect(conv.status, conv.stdout).toBe(0);
+      const tool = join(PLUGIN_ROOT, "tools", "angular-device-check.ts");
+      const model = "docs/device-gui/device/device-model.yaml";
+      const ok = spawnSync(process.execPath, [tool, model, "--record", record, "--matrix", "safety-matrix.md"], opts);
+      expect(ok.status, ok.stdout + ok.stderr).toBe(0);
+      expect(ok.stdout).toContain("Checked: model, contract, UI Bindings, acceptance cases");
+      expect(readFileSync(join(project, "safety-matrix.md"), "utf-8")).toContain("# Device safety matrix: sample-process-unit");
+      writeFileSync(join(project, model), readFileSync(join(project, model), "utf-8").replace("allowedIn: [idle]\n", "allowedIn: [warming]\n"));
+      const bad = spawnSync(process.execPath, [tool, model, "--json"], opts);
+      expect(bad.status).toBe(1);
+      expect(JSON.parse(bad.stdout).findings[0].message).toContain('"warming" is not a device state');
+      expect(spawnSync(process.execPath, [tool], opts).status).toBe(2);
+    } finally {
+      rmSync(project, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("angular plugin composed into a Claude install", () => {
   let tmp = "";
   let project = "";
@@ -913,7 +1075,7 @@ describe("angular plugin composed into a Claude install", () => {
     expect(existsSync(join(claude, "sensors", "aidlc-angular-test-integrity.md"))).toBe(true);
     expect(existsSync(join(claude, "sensors", "aidlc-angular-acceptance-gate.md"))).toBe(true);
     expect(existsSync(join(claude, "sensors", "aidlc-angular-ui-bindings.md"))).toBe(true);
-    for (const helper of ["angular-bindings-lib.ts", "angular-cases-lib.ts", "angular-xlsx.ts", "angular-cases.ts", "angular-bindings-check.ts"]) {
+    for (const helper of ["angular-bindings-lib.ts", "angular-cases-lib.ts", "angular-xlsx.ts", "angular-cases.ts", "angular-bindings-check.ts", "angular-device-lib.ts", "angular-device-check.ts"]) {
       expect(existsSync(join(claude, "tools", helper))).toBe(true);
     }
     for (const tool of SENSOR_TOOLS) expect(existsSync(join(claude, "tools", tool))).toBe(true);

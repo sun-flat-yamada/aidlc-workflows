@@ -113,7 +113,7 @@ guide:
 | Tool | Use it to |
 | --- | --- |
 | `list_projects` | Find the workspace (`angular.json` path), the application or library a Unit belongs to, its source root and the Angular version; call it first |
-| `get_best_practices` | With the workspace path from `list_projects`, read the best-practices guide for the installed Angular version before planning or writing code; where it differs from this guide, it wins |
+| `get_best_practices` | With the workspace path from `list_projects`, read the best-practices guide for the installed Angular version before planning or writing code; where it differs from this guide, it wins. Skip it when the server runs from a newer CLI than the project's own Angular (a bridge for a project older than 20.2): its guide is then for a newer Angular than the project's |
 | `onpush_zoneless_migration` | See which components are not yet `OnPush` or depend on zone.js, before touching change detection |
 
 Builds, tests and the dev server are still run with the project's own commands,
