@@ -63,6 +63,25 @@ aidlc angular-cases <file.xlsx|.csv|.tsv|.json|.yaml|.md|.txt>... [--out <dir>] 
 - 各ケースには、あれば `perspective`（観点）・`conditions`（条件。観点から受け継いだもの＋ID で参照した条件を「`C-01: 本文`」に展開したもの）・`requirements`（要求 ID）が入ります。無いときは項目ごと出ないので、これらの列が無い既存の表から出るハッシュは変わりません。
 - 警告: どの項目からも参照されない条件定義、項目が 1 つも無い観点、手順の無い項目（テストファーストで手順が未記入のとき）を知らせます。
 
+### `aidlc angular-openapi-check`
+
+OpenAPI を単体で検査します（装置モデルや UI Bindings が無くても動きます）。AI に元データから作らせた**たたき台**の、人が決めること（`x-review`）の残りを数え、表にします。
+書き方は [装置制御 GUI の手順書 02 §5](device-gui/02-inputs.ja.md#5-i-03-rest-api-仕様openapi) にあります。
+
+```bash
+aidlc angular-openapi-check <openapi.yaml|openapi.json>... [--review <out.md>] [--json]
+```
+
+| オプション | 内容 |
+| --- | --- |
+| `--review <out.md>` | 残っている `x-review` を、人が答える表（安全に関わるものが先頭、根拠の `x-draft-source` 付き）で書き出す |
+| `--json` | 検査結果と `x-review` の一覧を JSON 出力 |
+
+- エラー: パースできない、`openapi` が 3.x でない、`paths` が無い、`operationId` が無い・重複、応答が無い、**`x-review` が残っている**
+- 警告: `servers` が無い、`operationId` が lowerCamelCase でない、2xx が無い、装置を変える操作にエラー応答が無い・エラー本文に `code` が無い・送る数値に範囲が無い
+- `angular-device-check` も、装置モデルの `apiSpecs` に `x-review` が残っていればエラーにします。
+- 終了コード: `0` = エラーなし / `1` = エラーあり / `2` = 引数エラー
+
 ### `aidlc angular-device-check`
 
 装置制御 GUI の**装置モデル**（`device-model.yaml`。装置の状態・コマンド・安全制約 `SAF-*`・エラー表・`timing`）を検査し、

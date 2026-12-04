@@ -1,7 +1,7 @@
 {
   "name": "angular",
-  "version": "0.6.0",
-  "description": "Angular front-end pack: Angular implementation rules, a UI Bindings table (element to operation to state) checked against the contract, mock-ups and templates, a change impact map, the build-lint-unit loop, human-written acceptance cases (spreadsheets, or test-first perspectives, conditions and items in Markdown, text, JSON or YAML) as the final gate, a device-model check that traces device states, commands and safety rules to the screen and the acceptance cases, advisory gate sensors, and the local Angular CLI MCP server.",
+  "version": "0.7.0",
+  "description": "Angular front-end pack: Angular implementation rules, a UI Bindings table (element to operation to state) checked against the contract, mock-ups and templates, a change impact map, the build-lint-unit loop, human-written acceptance cases (spreadsheets, or test-first perspectives, conditions and items in Markdown, text, JSON or YAML) as the final gate, an OpenAPI draft check, a device-model check that traces device states, commands and safety rules to the screen and the acceptance cases, advisory gate sensors, and the local Angular CLI MCP server.",
   "author": {
     "name": "sun-flat-yamada"
   },
@@ -37,6 +37,10 @@
       "angular-device-check": {
         "script": "tools/angular-device-check.ts",
         "description": "Check the device model (states, commands, safety rules) against the contract, the UI Bindings and the acceptance cases"
+      },
+      "angular-openapi-check": {
+        "script": "tools/angular-openapi-check.ts",
+        "description": "Check OpenAPI documents on their own and list the x-review marks a draft still carries"
       }
     }
   }

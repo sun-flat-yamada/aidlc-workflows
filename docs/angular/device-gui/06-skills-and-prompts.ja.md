@@ -17,6 +17,7 @@
 | `device-gui-as-is` | P1 | `reverse-engineering` | 新しい画面が流用すべき既存の部品（API の包み・HTTP インターセプタ・ポーリング・確認ダイアログ・エラー表示・ルーティング・メニュー）を `path:line` 付きで探し、Reuse / Append-only の境界の候補を出す | codekb の流用カタログ、境界の候補 | 境界の候補（承認すると P7 の Change Impact Map の元になる） |
 | `device-gui-inputs-ready` | P2 | （Gate 0） | I-01〜I-09 を点検し、足りないもの・食い違い・検査の結果を表にする | 準備完了（DoR）の点検表 | 指摘への回答。入力は人が直す |
 | `device-gui-design-ui-ids` | P2 | — | デザイン HTML に `data-ui-id` の付与案を出す（操作・表示・ダイアログ・バナー・繰り返しの代表） | `data-ui-id` を足した HTML の差分案 | ID の名前。デザイナーが反映する |
+| `device-gui-openapi-draft` | P2 | — | OpenAPI がまだ無いとき、人が指定した元データ（コマンド一覧・表・メモ・既存のサービス・実機の応答・デザイン）から OpenAPI 3.0 の**たたき台**を作る。根拠は `x-draft-source`、決めることは `x-review` に残し、推測で埋めない | `api/<device>-api.openapi.yaml`（たたき台）、`api/openapi-review.md`（質問の表） | `x-review` への答え。装置担当が答え、全部消えて確定 |
 | `device-gui-openapi-review` | P2・P4 | `contract-design` | OpenAPI の `operationId`・エラーのステータスと `code`・範囲・非同期の受付（202）を点検する | OpenAPI 点検表 | 指摘への回答。OpenAPI は API 担当が直す |
 | `device-gui-device-model` | P2 | — | 要件・OpenAPI から装置モデル `device-model.yaml` の**下書き**を作り、`angular-device-check` を通す | 装置モデルの下書きと、決めてほしい点の一覧 | 装置担当が値を確かめ、安全の責任者が `safety` を承認 |
 | `device-gui-test-first` | P2 | — | 要件と装置モデルから、受け入れケース（観点・条件・項目）の**下書き**を作る | `tests/acceptance-cases.md` の下書き | テスト担当が直して確定する。確定後は AI は変えない |
@@ -26,7 +27,7 @@
 | `device-gui-review` | P7・P8 | — | 書いた本人と**別のコンテキスト**で、差分が安全制約・UI Bindings・Angular 12・境界・ケースに反することを示そうとする | `file:line` 付きの指摘表 | 重大・高の指摘が片付いたこと |
 | `device-gui-simulator` | P6〜P9 | — | 装置モデルどおりに動くシミュレータ（Node の標準ライブラリだけ）と、実機確認の記録表を作る | `tools/device-sim/`、`proxy.conf.device-sim.json`、`docs/device-gui/hil-check.md` | 実機確認の結果欄（AI は埋めない） |
 
-**下書きの skill**（`device-gui-device-model`・`device-gui-test-first`・`device-gui-design-ui-ids`）は、人が決めるべき入力の**たたき台**を作るだけです。
+**下書きの skill**（`device-gui-openapi-draft`・`device-gui-device-model`・`device-gui-test-first`・`device-gui-design-ui-ids`）は、人が決めるべき入力の**たたき台**を作るだけです。
 人が確かめて確定するまでは入力として扱いません（[02. インプット §2](02-inputs.ja.md#2-インプットの一覧) の持ち主の表）。
 
 ### skills が前提にするもの
@@ -71,7 +72,7 @@ bash <aidlc-fork>/docs/angular/device-gui/kit/install.sh /path/to/your-device-gu
 | --- | --- | --- | --- | --- |
 | `P0-setup.md` | P0 | 環境とキットを入れた直後 | — | 環境の報告（`angular-env`・`doctor`）と、判断 D-01〜D-05 の確認 |
 | `P1-as-is.md` | P1 | AI-DLC を始めて最初 | `device-gui-as-is` | reverse-engineering の承認ゲート |
-| `P2-inputs-ready.md` | P2 | 人が入力を揃えたと思ったとき（何度でも） | `device-gui-inputs-ready`・`-design-ui-ids`・`-openapi-review`・`-device-model`・`-test-first` | 点検表を出して止まる（入力は人が直す） |
+| `P2-inputs-ready.md` | P2 | 人が入力を揃えたと思ったとき（何度でも） | `device-gui-inputs-ready`・`-design-ui-ids`・`-openapi-draft`・`-openapi-review`・`-device-model`・`-test-first` | 点検表を出して止まる（入力は人が直す） |
 | `P3-start-intent.md` | P3 | DoR がすべて済んだとき | — | requirements-analysis の承認ゲート |
 | `P4-contract.md` | P4 | 要件の承認後 | `device-gui-openapi-review` | contract-design の承認ゲート |
 | `P5-functional-design.md` | P5 | 契約の承認後 | `device-gui-bindings` | 2 つの検査がエラー 0 になり、追跡表を添えて止まる |
@@ -93,7 +94,7 @@ bash <aidlc-fork>/docs/angular/device-gui/kit/install.sh /path/to/your-device-gu
 | --- | --- | --- | --- |
 | P0 | P0 | — | `aidlc doctor`・`aidlc angular-env`・（任意）MCP ブリッジの手書き設定（[01 §5](01-environment.ja.md#5-angular-cli-mcp-サーバーブリッジ方式)） |
 | P1 | P1 | `device-gui-as-is` | `atlas-graph build/check`・`atlas-citations`・`atlas-coverage` |
-| P2 | P2 | `device-gui-inputs-ready` ほか下書き 4 つ | `angular-device-check <model>`・`angular-cases <ケース>`（試し変換） |
+| P2 | P2 | `device-gui-inputs-ready` ほか下書き・点検 5 つ | `angular-openapi-check <openapi> --review`・`angular-device-check <model>`・`angular-cases <ケース>`（試し変換） |
 | P3 | P3 | — | AI-DLC の標準センサー |
 | P4 | P4 | `device-gui-openapi-review` | `angular-device-check <model>`（契約との突き合わせ） |
 | P5 | P5 | `device-gui-bindings` | `angular-bindings-check`・`angular-device-check --bindings`・センサー `angular-ui-bindings` |

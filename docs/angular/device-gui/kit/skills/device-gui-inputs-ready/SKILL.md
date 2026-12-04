@@ -31,6 +31,7 @@ description: Use before AI-DLC requirements work on a device-control GUI (Gate 0
 1. 各ファイルがあるか、雛形のまま（`<...>` や `TODO` が残っている）でないかを確かめる。
 2. 機械の検査を実行し、出力をそのまま記録する。
    ```bash
+   aidlc angular-openapi-check docs/device-gui/api/<device>-api.openapi.yaml --json      # --review は付けない（人が答えている openapi-review.md を書き直さないため）
    aidlc angular-device-check docs/device-gui/device/device-model.yaml --json
    aidlc angular-cases docs/device-gui/tests/<ケースのファイル>... --out .aidlc-tmp/cases
    aidlc angular-device-check docs/device-gui/device/device-model.yaml --cases .aidlc-tmp/cases/angular-acceptance-cases.json
@@ -39,7 +40,7 @@ description: Use before AI-DLC requirements work on a device-control GUI (Gate 0
 3. 機械で分からない点を読んで確かめる。
    - I-01: 要件に `FR-*`・`NFR-*`・`AC-*` の ID がある。安全制約の本文を書かず `SAF-*` を参照している。未確定事項に決める人と期限がある。
    - I-02: 操作する要素・表示する要素・ダイアログ・バナー・エラー文言に `data-ui-id` がある。ID が kebab-case で重複が無い。繰り返し要素は代表の 1 行だけ。文言が本番のもの（「ダミー」「TBD」「Lorem」が無い）。
-   - I-03: 全操作に `operationId`。書き込み系の操作のエラー（400・409・503 など）と、エラー本文の `code` の値が書かれている。設定値の範囲が schema にある。
+   - I-03: `x-review` が残っていない（残っていればたたき台で、入力ではない。skill `device-gui-openapi-draft` の流れに戻す）。全操作に `operationId`。書き込み系の操作のエラー（400・409・503 など）と、エラー本文の `code` の値が書かれている。設定値の範囲が schema にある。
    - I-04: 全コマンドに `allowedIn`。非常停止がある（無いならコメントで理由）。`safety` の各制約の文が 1 文で、検証できる形。
    - I-05: 画面の寸法・入力手段・ブラウザ・通信・電源断の扱いがある。
    - I-06: 全 `SAF-*` を項目の要求 ID で確かめている。「押せない」「送信されない」の否定のケースがある。

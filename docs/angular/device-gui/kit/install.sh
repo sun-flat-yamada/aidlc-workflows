@@ -100,7 +100,9 @@ else echo "$placed file(s) placed, $kept kept, $refused refused."; fi
 cat <<'NEXT'
 Next:
   1. Copy docs/device-gui/project-memory.md into aidlc/spaces/<space>/memory/project.md and fill it in.
-  2. Fill the inputs under docs/device-gui/ (see docs/device-gui/README.md), then run:
+  2. Fill the inputs under docs/device-gui/ (see docs/device-gui/README.md). With no OpenAPI yet, put the
+     source data under docs/device-gui/api/sources/ and use the skill device-gui-openapi-draft. Then run:
+       aidlc angular-openapi-check docs/device-gui/api/<device>-api.openapi.yaml
        aidlc angular-device-check docs/device-gui/device/device-model.yaml
   3. Start with docs/device-gui/prompts/P0-setup.md.
 NEXT

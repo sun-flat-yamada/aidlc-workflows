@@ -17,10 +17,14 @@ description: Use when reviewing or preparing the OpenAPI document of a device RE
 - `docs/device-gui/api/examples/*.json`（実機の応答サンプル。あれば）
 - 要件 `docs/device-gui/requirements/*.md`
 
+文書に `x-review` が残っているときは、まだたたき台です（skill `device-gui-openapi-draft`）。点検の前に `aidlc angular-openapi-check <file> --review <out.md>` の表を人に返し、答えを待ちます。
+OpenAPI がまだ無いときは、この skill ではなく `device-gui-openapi-draft` を使います。
+
 ## 点検の項目
 
 | # | 点検 | 見つけたら |
 | --- | --- | --- |
+| 0 | `aidlc angular-openapi-check` のエラーが 0（`operationId` の有無・重複、応答、`x-review`）。警告を下の各項目の材料にする | 出力をそのまま添える |
 | 1 | 全操作に一意の `operationId` がある | 無い操作を列挙し、名前の案（動詞 + 対象、camelCase）を添えて質問 |
 | 2 | 装置を変える操作（POST / PUT / PATCH / DELETE）と状態を読む操作（GET）が分かれている。状態の GET がある | 無ければ「GUI は装置状態をどこで読むか」を質問 |
 | 3 | 書き込み系の操作が、装置が返しうるエラーをすべて宣言している（400・409・503・404 など） | 宣言の無いステータスを質問（実機の応答サンプルに出ていれば根拠に添える） |
@@ -48,5 +52,6 @@ description: Use when reviewing or preparing the OpenAPI document of a device RE
 ## 守ること
 
 - OpenAPI を自分で直さない。直すのは装置の実際を知る人（直す差分の案を出すのは可）。
+  例外は、skill `device-gui-openapi-draft` のたたき台に、人が `openapi-review.md` で答えた内容を反映するときだけ（答えの無いことは直さない）。
 - 実機の応答サンプルと OpenAPI が食い違うとき、どちらが正しいかを決めない。質問にする。
 - 「安全に関わる」列が「はい」のものを先頭に並べる。

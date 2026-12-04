@@ -8,6 +8,27 @@ skill device-gui-design-ui-ids に従って、docs/device-gui/design/<screen>.ht
 画面にあるべきなのに HTML に無い要素も質問として挙げてください。HTML の構造・クラス・文言は変えず、差分の案だけを出してください。
 ```
 
+## 2-3b OpenAPI のたたき台を作る（OpenAPI がまだ無いとき）
+
+```text
+skill device-gui-openapi-draft に従って、REST API 仕様（OpenAPI 3.0）のたたき台を docs/device-gui/api/<device>-api.openapi.yaml に作ってください。
+元データ: <ここに指定する。例: docs/device-gui/api/sources/ のコマンド一覧とメモ、src/app/<既存のサービス>.service.ts、
+docs/device-gui/api/examples/ の実機の応答、docs/device-gui/design/<screen>.html>
+元データに無いことは推測で書かず、x-review の印を付けて質問にしてください。安全に関わるもの（装置状態・断られ方・非常停止・範囲）は safety: true にしてください。
+各操作に x-draft-source で根拠を付けてください。
+書いたら aidlc angular-openapi-check <ファイル> --review docs/device-gui/api/openapi-review.md を実行し、
+x-review 以外のエラーを 0 にしてから、決めてほしいことの表を見せてください。
+```
+
+答えを返すときは、`openapi-review.md` の「Answer」欄に書いて渡すか、チャットで番号ごとに答えます。
+
+答えを書いた `openapi-review.md` は、答えた人と日付を添えてコミットしておきます（誰が何を決めたかの記録。検査をやり直すと表は書き直されます）。
+
+```text
+openapi-review.md の答えを反映して、docs/device-gui/api/<device>-api.openapi.yaml を直してください。
+反映した項目の x-review だけを消し、答えが無い項目は残してください。直したら angular-openapi-check をやり直してください。
+```
+
 ## 2-4 OpenAPI の点検
 
 ```text

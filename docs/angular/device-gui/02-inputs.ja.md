@@ -19,6 +19,8 @@ your-device-gui/                          ← 対象の Angular 12 リポジト�
 │   ├── design/<screen>.html, <screen>.css   I-02 デザイン HTML/CSS（data-ui-id 付き）
 │   ├── api/<device>-api.openapi.yaml        I-03 OpenAPI
 │   ├── api/examples/*.json                  I-07 実機の応答サンプル（任意）
+│   ├── api/sources/                         OpenAPI のたたき台の元データ（OpenAPI が無いとき。任意の形）
+│   ├── api/openapi-review.md                たたき台で人が決めることの表（angular-openapi-check --review が書く）
 │   ├── device/device-model.yaml             I-04 装置モデル（状態・コマンド・安全制約・エラー表・時間）
 │   ├── device/panel-constraints.md          I-05 画面・操作環境の制約
 │   ├── tests/acceptance-cases.md            I-06 受け入れケース（.md / .yaml / .json / .xlsx / .csv）
@@ -44,7 +46,7 @@ your-device-gui/                          ← 対象の Angular 12 リポジト�
 | --- | --- | --- | --- | --- | --- | --- |
 | I-01 | 要件 | Markdown（ID 付きの表） | `docs/device-gui/requirements/` | 要件担当 | 必須 | UI Bindings の `requirements:` との突合（警告） |
 | I-02 | デザイン HTML/CSS | 静的な HTML + CSS | `docs/device-gui/design/` | デザイナー（ui-id は AI の案を人が承認） | 必須 | `angular-bindings-check` Level 3（`data-ui-id` の過不足・重複） |
-| I-03 | REST API 仕様 | OpenAPI 3.0 / 3.1（YAML / JSON） | `docs/device-gui/api/` | 装置ファームウェア・API 担当 | 必須 | `angular-bindings-check` Level 2、`angular-device-check` Level 2 |
+| I-03 | REST API 仕様 | OpenAPI 3.0 / 3.1（YAML / JSON） | `docs/device-gui/api/` | 装置ファームウェア・API 担当（無ければ元データから AI がたたき台を作り、担当が確定する） | 必須 | `angular-openapi-check`、`angular-bindings-check` Level 2、`angular-device-check` Level 2 |
 | I-04 | 装置モデル | YAML（`device-model.yaml`） | `docs/device-gui/device/` | 装置担当 + 安全の責任者 | 必須 | `angular-device-check` Level 1〜4 |
 | I-05 | 画面・操作環境の制約 | Markdown の表 | `docs/device-gui/device/` | 装置・ハードウェア担当 | 必須 | 人のレビュー（P5・P9） |
 | I-06 | 受け入れケース（観点・条件・項目） | Markdown / YAML / JSON / xlsx / CSV | `docs/device-gui/tests/` | テスト担当（要件担当と合意） | 必須 | `angular-cases`（変換と警告）、`angular-device-check` Level 4、`angular-acceptance-gate` |
@@ -119,7 +121,26 @@ AI は食い違いを自分で埋めず、`Assumptions` に書くか質問しま
   装置を変える操作で装置モデルに無いものは警告になります（モデルの漏れを見つけるため）。
 - **I-07 実機の応答サンプル**: 実機や試作機から採った応答を `api/examples/<operationId>-<status>.json` に置くと、P4 で OpenAPI と食い違いがないかを AI に突き合わせさせられます。
   シミュレータとモックの値もここから取らせます。
-- **実例**: [device-api.openapi.yaml](example/docs/device-gui/api/device-api.openapi.yaml)
+- **OpenAPI がまだ無いとき**: コマンド一覧・表・メモ・既存のサービス・実機の応答を `api/sources/`（と `api/examples/`）に置き、
+  skill `device-gui-openapi-draft` に**たたき台**を作らせます（P2 の 2-3b）。たたき台では、根拠を `x-draft-source` に、人が決めることを `x-review` に書かせます。
+  `x-review` が 1 つでも残っていれば、`aidlc angular-openapi-check` と `aidlc angular-device-check` がエラーにするので、たたき台のまま先へは進めません。
+  装置担当が `api/openapi-review.md`（検査の `--review` が書く表）に答え、文書を直して印を消したものが I-03 です。
+
+  ```yaml
+  /device/emergency-stop:
+    post:
+      operationId: emergencyStop
+      x-draft-source: "sources/command-list.md #7"
+      responses:
+        "202": { $ref: "#/components/responses/Accepted" }
+      x-review:
+        question: "非常停止が断られる・失敗する応答はあるか"
+        safety: true
+        owner: 装置担当
+  ```
+- **検査（OpenAPI 単体）**: `aidlc angular-openapi-check <file> [--review <out.md>]`。`operationId` の有無と重複、応答の有無、装置を変える操作のエラー応答、エラー本文の `code`、
+  数値の入力の範囲、`servers`、残っている `x-review` を確かめます。装置モデルや UI Bindings が無くても動きます。
+- **実例**: [device-api.openapi.yaml](example/docs/device-gui/api/device-api.openapi.yaml)（確定版）、[sources/](example/docs/device-gui/api/sources/command-list.md) と [openapi-draft.yaml](example/expected-outputs/openapi-draft.yaml)（元データとたたき台）
 
 ---
 
@@ -193,7 +214,7 @@ timing:                                 # 時間の制約（5s・500ms・2min �
 | Level | 相手 | エラー（直すまでゲートを通さない） | 警告（人が判断する） |
 | --- | --- | --- | --- |
 | 1 | モデル自身 | 雛形の `<...>`・`UNKNOWN` が残っている、状態名・ID の形、`allowedIn` と遷移の両端が状態にある、`safety` の参照先がある、種類の綴り、非常停止が `any` で確認なし、時間の書式 | どのコマンドからも参照されない interlock / confirm / emergency / lockout の制約、非常停止のコマンドが無い |
-| 2 | OpenAPI（`apiSpecs`） | コマンドと `state.source` が `operationId` にある、状態のパスが応答にある | コマンドが GET、エラー表のステータスを返す操作が無い、**装置を変える操作がモデルに無い** |
+| 2 | OpenAPI（`apiSpecs`） | コマンドと `state.source` が `operationId` にある、状態のパスが応答にある、たたき台の `x-review` が残っていない | コマンドが GET、エラー表のステータスを返す操作が無い、**装置を変える操作がモデルに無い** |
 | 3 | UI Bindings（`--bindings` / `--record`） | 状態で制限されるコマンドの `enabledWhen` が無い・装置状態を肯定形で確かめていない・`allowedIn` に無い状態を許す、`stale` の制約があるのに `!device.stale` が無い、`lockout` の制約を持つコマンドに `state == 'ready'` と `transition: sending` が無い、確認必須なのに `confirm`・ダイアログ・「実行」・「キャンセル」が無い、コマンドを `press` 以外（`onEnter`・データの取得元・他のイベント）から送る、非常停止に `enabledWhen`・`visibleWhen`・`transition`・`confirm` がある、非常停止を送る要素が無い | `allowedIn` の一部の状態を許さない（より厳しい）、どの要素からも呼ばれないコマンド、装置状態を表示する要素が無い |
 | 4 | 受け入れケース（`--cases` / `--record`） | **どのケースも検証しない安全制約がある** | どのケースも要求を確かめないコマンドがある |
 
@@ -258,7 +279,7 @@ P3 以降へ進む前に、次がすべて満たされていること。`docs/de
 
 - [ ] I-01 要件に ID があり、未確定事項に決める人と期限がある。安全制約の本文は書かず `SAF-*` を参照している
 - [ ] I-02 デザインのすべての操作要素・表示要素・ダイアログ・バナーに `data-ui-id` があり、重複が無い。文言が本番のもの
-- [ ] I-03 OpenAPI のすべての操作に `operationId` があり、装置が返すエラーのステータスと `code` がすべて書かれている。設定値の範囲が schema にある
+- [ ] I-03 OpenAPI のすべての操作に `operationId` があり、装置が返すエラーのステータスと `code` がすべて書かれている。設定値の範囲が schema にある。`aidlc angular-openapi-check` がエラー 0（たたき台の `x-review` が残っていない）
 - [ ] I-04 装置モデルを `aidlc angular-device-check docs/device-gui/device/device-model.yaml` にかけて、エラー 0（この時点では Level 1〜2）。安全の責任者が `safety` を承認した
 - [ ] I-05 画面・操作環境の制約が表で書かれている
 - [ ] I-06 受け入れケースを `aidlc angular-cases docs/device-gui/tests/<file> --out /tmp/cases` で変換でき、警告を人が判断した。すべての `SAF-*` に項目がある

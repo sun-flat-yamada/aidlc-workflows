@@ -34,6 +34,7 @@ import {
 import { readXlsx } from "../tools/angular-xlsx.ts";
 import { run as runBindingsSensor } from "../tools/aidlc-sensor-angular-ui-bindings.ts";
 import { checkDevice, renderDeviceMatrix } from "../tools/angular-device-lib.ts";
+import { checkOpenApi, renderReview, reviewMarks } from "../tools/angular-openapi-lib.ts";
 
 setDefaultTimeout(NATIVE_FIXTURE_SETUP_TIMEOUT_MS);
 
@@ -1041,6 +1042,120 @@ describe("angular-device-check traces the device model to the screen and the cas
   });
 });
 
+describe("angular-openapi-check keeps an OpenAPI draft from passing as a confirmed contract", () => {
+  const EXAMPLE = join(REPO_ROOT, "docs", "angular", "device-gui", "example");
+  const FINAL = join(EXAMPLE, "docs", "device-gui", "api", "device-api.openapi.yaml");
+  const DRAFT = join(EXAMPLE, "expected-outputs", "openapi-draft.yaml");
+  // biome-ignore lint/suspicious/noExplicitAny: the fixtures are YAML documents the tests mutate freely
+  type Yaml = Record<string, any>;
+  const load = (f: string) => parseYaml(readFileSync(f, "utf-8")) as Yaml;
+  const text = (out: ReturnType<typeof checkOpenApi>, level: "findings" | "warnings" = "findings") => out.result[level].map((f) => `${f.where}: ${f.message}`).join("\n");
+  const strip = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(strip);
+    if (typeof v !== "object" || v === null) return v;
+    return Object.fromEntries(Object.entries(v).filter(([k]) => k !== "x-review").map(([k, x]) => [k, strip(x)]));
+  };
+
+  test("the confirmed example passes, with the one accepted warning on the emergency stop", () => {
+    const out = checkOpenApi([{ file: "api.yaml", doc: load(FINAL) }]);
+    expect(text(out)).toBe("");
+    expect(out.operations).toBe(9);
+    expect(out.result.warnings.map((w) => w.where)).toEqual(['api.yaml: paths["/device/emergency-stop"].post.responses']);
+  });
+
+  test("every x-review of the draft is an error, listed safety first with its source", () => {
+    const out = checkOpenApi([{ file: "draft.yaml", doc: load(DRAFT) }]);
+    expect(out.marks.length).toBe(10);
+    expect(out.result.findings.length).toBe(10);
+    expect(out.marks.filter((m) => m.safety).length).toBe(4);
+    expect(text(out)).toContain('draft.yaml: paths["/device/emergency-stop"].post: still marked for review (x-review) [safety]: 非常停止が断られる');
+    const table = renderReview(out.marks);
+    expect(table).toContain("10 item(s).");
+    const rows = table.split("\n").filter((l) => /^\| \d+ \|/.test(l));
+    expect(rows.slice(0, 4).every((r) => r.includes("| yes |"))).toBe(true);
+    expect(table).toContain("sources/command-list.md #7");
+    expect(text(checkOpenApi([{ file: "draft.yaml", doc: strip(load(DRAFT)) }]))).toBe("");
+  });
+
+  test("a document a device GUI cannot be built on is reported", () => {
+    const doc = load(FINAL);
+    delete doc.paths["/device/run/pause"].post.operationId;
+    doc.paths["/device/run/resume"].post.operationId = "startRun";
+    doc.components.schemas.SetpointRequest.properties.setpoint = { type: "integer" };
+    doc.components.schemas.ApiError.properties = { message: { type: "string" } };
+    doc.paths["/device/run/stop"].post.responses = {};
+    delete doc.servers;
+    doc.info["x-review"] = "API の版は何か";
+    const out = checkOpenApi([{ file: "a.yaml", doc }]);
+    expect(text(out)).toContain('paths["/device/run/pause"].post: no operationId');
+    expect(text(out)).toContain('"startRun" is already the operationId of POST /device/run/start');
+    expect(text(out)).toContain('paths["/device/run/stop"].post.responses: no responses');
+    expect(text(out)).toContain("a.yaml: info: still marked for review (x-review): API の版は何か");
+    const warnings = text(out, "warnings");
+    expect(warnings).toContain("the number setpoint has no minimum and maximum");
+    expect(warnings).toContain("no `code` in the error body");
+    expect(warnings).toContain("a.yaml: servers: no servers");
+    expect(checkOpenApi([{ file: "b.yaml", doc: "not a map" }]).result.findings[0].message).toContain("YAML or JSON map");
+    expect(reviewMarks({ paths: { "/x": { get: { "x-review": { question: "q", safety: true }, "x-draft-source": "memo" } } } }, "c.yaml")[0]).toMatchObject({ where: 'paths["/x"].get', safety: true, source: "memo" });
+  });
+
+  test("an empty mark stays open, and valid OpenAPI forms raise no false warnings or crash", () => {
+    const doc = parseYaml(`openapi: 3.1.0
+servers: [{ url: /api }]
+paths:
+  /a:
+    post:
+      operationId: doA
+      x-review: # an unquoted note becomes a comment and leaves the mark empty
+      requestBody: { content: { application/json: { schema: { type: object, properties: { n: { type: [integer, "null"], exclusiveMinimum: 0, exclusiveMaximum: 10 } } } } } }
+      responses: { 2XX: { description: ok }, 4XX: { $ref: "#/components/responses/E" } }
+    head:
+      responses: { "200": { description: ok } }
+components:
+  responses: { E: { description: e, content: { application/json: { schema: { $ref: "#/components/schemas/A" } } } } }
+  schemas:
+    A: { allOf: [{ $ref: "#/components/schemas/B" }] }
+    B: { allOf: [{ $ref: "#/components/schemas/A" }, { type: object, properties: { code: { type: string } } }] }
+`);
+    const out = checkOpenApi([{ file: "e.yaml", doc }]);
+    expect(out.marks.length).toBe(1);
+    expect(text(out)).toContain('paths["/a"].post: still marked for review (x-review): (an empty x-review');
+    expect(text(out)).toContain('paths["/a"].head: no operationId');
+    expect(text(out, "warnings")).toBe("");
+    expect(out.operations).toBe(2);
+  });
+
+  test("the device check refuses a model whose contract is still a draft", () => {
+    const model = parseYaml(readFileSync(join(EXAMPLE, "docs", "device-gui", "device", "device-model.yaml"), "utf-8")) as Yaml;
+    model.apiSpecs = ["expected-outputs/openapi-draft.yaml"];
+    const out = checkDevice({ model, projectDir: EXAMPLE, modelFile: "m.yaml", bindings: [], cases: null });
+    const errs = out.result.findings.map((f) => `${f.where}: ${f.message}`).join("\n");
+    expect(errs).toContain("the contract is still a draft here (x-review): 装置状態の一覧");
+    expect(out.result.findings.filter((f) => f.message.includes("still a draft")).length).toBe(10);
+  });
+
+  test("the command writes the review table and exits 1 on a draft, 0 on the confirmed contract, 2 on bad usage", () => {
+    const dir = mkdtempSync(join(tmpdir(), "aidlc-angular-openapi-"));
+    try {
+      const opts = { timeout: remainingOperationTimeoutMs(NATIVE_STARTUP_TIMEOUT_MS), encoding: "utf-8" as const, env: { ...process.env, AIDLC_PROJECT_DIR: EXAMPLE } };
+      const tool = join(PLUGIN_ROOT, "tools", "angular-openapi-check.ts");
+      const review = join(dir, "sub", "openapi-review.md");
+      const draft = spawnSync(process.execPath, [tool, "expected-outputs/openapi-draft.yaml", "--review", review], opts);
+      expect(draft.status, draft.stdout + draft.stderr).toBe(1);
+      expect(draft.stdout).toContain("10 open review item(s)");
+      expect(readFileSync(review, "utf-8")).toContain("# OpenAPI: open review items");
+      const ok = spawnSync(process.execPath, [tool, "docs/device-gui/api/device-api.openapi.yaml", "--json"], opts);
+      expect(ok.status, ok.stdout).toBe(0);
+      expect(JSON.parse(ok.stdout)).toMatchObject({ pass: true, operations: 9, review: [] });
+      expect(spawnSync(process.execPath, [tool], opts).status).toBe(2);
+      expect(spawnSync(process.execPath, [tool, "docs/device-gui/api/device-api.openapi.yaml", "--review"], opts).status).toBe(2);
+      expect(spawnSync(process.execPath, [tool, "missing.yaml"], opts).status).toBe(1);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("angular plugin composed into a Claude install", () => {
   let tmp = "";
   let project = "";
@@ -1075,7 +1190,7 @@ describe("angular plugin composed into a Claude install", () => {
     expect(existsSync(join(claude, "sensors", "aidlc-angular-test-integrity.md"))).toBe(true);
     expect(existsSync(join(claude, "sensors", "aidlc-angular-acceptance-gate.md"))).toBe(true);
     expect(existsSync(join(claude, "sensors", "aidlc-angular-ui-bindings.md"))).toBe(true);
-    for (const helper of ["angular-bindings-lib.ts", "angular-cases-lib.ts", "angular-xlsx.ts", "angular-cases.ts", "angular-bindings-check.ts", "angular-device-lib.ts", "angular-device-check.ts"]) {
+    for (const helper of ["angular-bindings-lib.ts", "angular-cases-lib.ts", "angular-xlsx.ts", "angular-cases.ts", "angular-bindings-check.ts", "angular-device-lib.ts", "angular-device-check.ts", "angular-openapi-lib.ts", "angular-openapi-check.ts"]) {
       expect(existsSync(join(claude, "tools", helper))).toBe(true);
     }
     for (const tool of SENSOR_TOOLS) expect(existsSync(join(claude, "tools", tool))).toBe(true);

@@ -7,7 +7,7 @@
 ```text
 kit/
 ├── install.sh          対象リポジトリへ置く（既存は上書きしない）
-├── skills/             11 個の skills（device-gui-*/SKILL.md）
+├── skills/             12 個の skills（device-gui-*/SKILL.md）
 ├── prompts/            工程 P0〜P9 と随時（R-*）の依頼文 13 本（README.md を含む）
 └── templates/          人が用意するインプットの雛形 → 対象の docs/device-gui/ へ
 ```
@@ -39,7 +39,7 @@ bash <aidlc-fork>/docs/angular/device-gui/kit/install.sh /path/to/your-device-gu
 | `templates/README.md` | `docs/device-gui/README.md` | 入力の一覧に担当者を書く。準備完了（DoR）の記録に使う |
 | `templates/requirements/REQ-TEMPLATE.md` | `docs/device-gui/requirements/` | コピーして `REQ-<領域>-<名前>.md` を書く（I-01） |
 | `templates/design/README.md` | `docs/device-gui/design/` | デザイン HTML/CSS を置く（I-02）。`data-ui-id` の規則 |
-| `templates/api/README.md`・`api/examples/README.md` | `docs/device-gui/api/` | OpenAPI（I-03）と実機の応答サンプル（I-07）を置く |
+| `templates/api/README.md`・`api/examples/README.md`・`api/sources/README.md` | `docs/device-gui/api/` | OpenAPI（I-03）と実機の応答サンプル（I-07）を置く。OpenAPI が無ければ元データを `sources/` に置き、skill `device-gui-openapi-draft` にたたき台を作らせる |
 | `templates/device/device-model.yaml` | `docs/device-gui/device/` | 装置担当が埋める（I-04）。**埋めるまで検査はわざと失敗する** |
 | `templates/device/panel-constraints.md` | `docs/device-gui/device/` | 画面・操作環境の制約を書く（I-05） |
 | `templates/tests/acceptance-cases.md` | `docs/device-gui/tests/` | テスト担当が観点・条件・項目を書く（I-06） |
