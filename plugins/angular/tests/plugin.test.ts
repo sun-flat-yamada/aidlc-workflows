@@ -1240,7 +1240,7 @@ describe("angular-device-check traces the device model to the screen and the cas
     }
   });
 
-  test("a confirmation is answered only by a press, and its cancel answer never sends the command", () => {
+  test("a confirmation is answered only by a press, and its cancel answer never moves the device", () => {
     const { model, table } = load();
     const els = table.screens.dashboard.elements;
     els["start-confirm-cancel"].on = { change: { cancels: "start-button" } };
@@ -1250,50 +1250,38 @@ describe("angular-device-check traces the device model to the screen and the cas
     expect(text).toContain("no element of screen dashboard has on.press.cancels: start-button");
     expect(text).toContain("stop-confirm-cancel.on.press.call: the cancel answer of stop-button sends stopRun itself: cancelling would do what the person declined");
     const { model: m2, table: t2 } = load();
-    t2.screens.dashboard.elements["stop-confirm-cancel"].on.press.call = "ackAlarms";
+    t2.screens.dashboard.elements["stop-confirm-cancel"].on.press.call = "pauseRun";
     expect(messages(run(m2, t2, null))).toContain(
-      "stop-confirm-cancel.on.press.call: the cancel answer of stop-button calls ackAlarms; a cancel sends nothing unless the device model names the notice (commands.stopRun.onCancel: ackAlarms)",
+      "stop-confirm-cancel.on.press.call: the cancel answer of stop-button sends the device command pauseRun: a cancel must not move the device (call a notice operation, or nothing)",
     );
   });
 
-  test("a backend that is told about the cancel: the model names the notice, and the cancel answer sends exactly it", () => {
+  test("whether a cancel tells the backend is decided per dialog in the bindings: a notice operation, never a device command", () => {
     const dir = mkdtempSync(join(tmpdir(), "angular-device-cancel-"));
     const notices = join(dir, "confirm-api.openapi.yaml");
     writeFileSync(
       notices,
       "openapi: 3.0.3\ninfo: { title: x, version: '1' }\nservers: [{ url: /api/v1 }]\npaths:\n  /device/confirmations/cancel:\n    post:\n      operationId: cancelConfirmation\n      responses: { '204': { description: ok } }\n",
     );
-    const setup = () => {
+    try {
       const { model, table, cases } = load();
       model.apiSpecs.push(notices);
-      model.commands.stopRun.onCancel = "cancelConfirmation";
+      // Only the stop dialog tells the backend; the start dialog's cancel still sends nothing.
       table.screens.dashboard.elements["stop-confirm-cancel"].on.press.call = "cancelConfirmation";
-      return { model, table, cases };
-    };
-    try {
-      const ok = setup();
-      const out = run(ok.model, ok.table, ok.cases);
+      const out = run(model, table, cases);
       expect(messages(out)).toBe("");
       const warnings = messages(out, "warnings");
       expect(warnings).not.toContain("cancelConfirmation) changes the device but is not a command");
-      expect(warnings).toContain("commands.stopRun.onCancel: no acceptance case expects the cancel notice POST /api/v1/device/confirmations/cancel");
-      expect(renderDeviceMatrix(out)).toContain("required (cancel: `cancelConfirmation`)");
+      expect(warnings).not.toContain("calls cancelConfirmation, which changes the device");
+      expect(warnings).toContain("stop-confirm-cancel.on.press.call: no acceptance case expects the cancel notice POST /api/v1/device/confirmations/cancel (and that stopRun is not sent)");
+      const matrix = renderDeviceMatrix(out);
+      expect(matrix).toContain("`stopRun` | running, paused | required (cancel: `cancelConfirmation`)");
+      expect(matrix).not.toContain("`startRun` | idle | required (cancel:");
 
-      const missing = setup();
-      delete missing.table.screens.dashboard.elements["stop-confirm-cancel"].on.press.call;
-      expect(messages(run(missing.model, missing.table, null))).toContain("the device model says the cancel of stopRun is reported with cancelConfirmation; add call: cancelConfirmation");
-      const other = setup();
-      other.table.screens.dashboard.elements["stop-confirm-cancel"].on.press.call = "ackAlarms";
-      expect(messages(run(other.model, other.table, null))).toContain("calls ackAlarms, but the device model reports this cancel with cancelConfirmation");
+      const ps = generatePerspectives({ tables: [{ file: "dashboard.ui-bindings.yaml", raw: table }], model: out.model, operations: out.operations });
+      expect(ps.find((p) => p.id === "BT-stop-button-confirm-cancel")?.statement).toContain("（キャンセルの通知 POST /device/confirmations/cancel だけを送る）");
+      expect(ps.find((p) => p.id === "BT-start-button-confirm-cancel")?.statement).not.toContain("キャンセルの通知");
 
-      const bad = setup().model;
-      bad.commands.pauseRun.onCancel = "cancelConfirmation";
-      bad.commands.startRun.onCancel = "startRun";
-      bad.commands.stopRun.onCancel = "ackAlarms";
-      const text = messages(run(bad, null, null));
-      expect(text).toContain("commands.pauseRun.onCancel: onCancel belongs to a command with `confirm: required`");
-      expect(text).toContain("commands.startRun.onCancel: the cancel notice cannot be the command itself");
-      expect(text).toContain("commands.stopRun.onCancel: ackAlarms is a device command; a cancel answer must not move the device");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

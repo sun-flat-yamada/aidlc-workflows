@@ -39,7 +39,7 @@ screens:
         on: { press: { confirms: <start-button> } }
       <start-confirm-cancel>:
         kind: button
-        on: { press: { cancels: <start-button> } }
+        on: { press: { cancels: <start-button> } }    # キャンセルをバックエンドに伝えるダイアログだけ call: <cancelConfirmation>（装置を動かさない通知。デザインの操作仕様と OpenAPI から決める）
       <estop-button>:                                 # 非常停止: enabledWhen・visibleWhen・confirm・transition を付けない
         kind: button
         on:

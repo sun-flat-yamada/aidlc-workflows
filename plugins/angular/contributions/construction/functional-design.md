@@ -84,10 +84,11 @@ Rules for the section:
   `enabledWhen` on `device.state`; a command the model marks `confirm: required`
   has `confirm: { dialog: <ui-id>, message: "<verbatim text>" }` on its action
   and elements whose `on.press` has `confirms: <element>` and
-  `cancels: <element>` (the cancel answer sends nothing, or, when the model
-  names a cancel notice with `onCancel: <operationId>`, calls exactly that
-  notice and never the command); the emergency command is never disabled or
-  confirmed.
+  `cancels: <element>` (the cancel answer never sends a device command: it
+  sends nothing, or, where matching the design's dialog to the OpenAPI shows
+  the backend is told of the cancel, a `call:` to that notice operation; this
+  is decided per dialog here, not in the device model); the emergency command
+  is never disabled or confirmed.
   Check it with
   `{{INVOKE}} angular-device-check <device model> --bindings <this file>`
   and settle every error before the gate; a model you think is wrong is put to

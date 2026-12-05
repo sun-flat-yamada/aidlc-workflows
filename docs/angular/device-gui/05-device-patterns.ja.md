@@ -55,7 +55,7 @@ stateDiagram-v2
 | 装置モデル | `commands.<op>.confirm: required`、`safety.SAF-002: { kind: confirm }` |
 | UI Bindings | 操作に `confirm: { dialog: start-confirm, message: "運転を開始しますか？" }`。ダイアログの「実行」に `on: { press: { confirms: start-button } }`、「キャンセル」に `cancels: start-button` |
 | ケース | 「実行」で送る／「キャンセル」で送らず、ボタンが元に戻る |
-| キャンセルを装置側に伝える仕様のとき | 装置モデルのコマンドに `onCancel: <通知の operationId>`（例 `cancelConfirmation`。装置を動かさない操作）。「キャンセル」は `on: { press: { cancels: start-button, call: cancelConfirmation } }`。ケースは「キャンセルで通知を送り、コマンドは送られない」の両方を書く。通知はコマンドそのものや他の装置コマンドにしない（`angular-device-check` がエラーにする） |
+| キャンセルをバックエンドに伝えるとき | いつも伝えるわけではない。デザインのダイアログの操作仕様と OpenAPI（キャンセルの通知の操作があるか）を突き合わせて、**ダイアログごとに** UI Bindings で決める（装置モデルには書かない）。伝えるダイアログの「キャンセル」は `on: { press: { cancels: start-button, call: cancelConfirmation } }`。ケースは「キャンセルで通知を送り、コマンドは送られない」の両方を書く。通知に確認したコマンドそのものや他の装置コマンドを使わない（`angular-device-check` がエラーにする）。決めきれなければ `x-review`（`safety: true`） |
 | 実装 | 既存の確認ダイアログ部品を流用する。文言は一字一句。ダイアログ表示中にポーリングで状態が変わり、許されない状態になったら「実行」を押せなくする（`enabledWhen` を再評価） |
 
 ## DP-05 非常停止

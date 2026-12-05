@@ -33,6 +33,9 @@ OpenAPI か装置モデルにまだ `x-review` が残っていても下書きは
 3. **コマンドを書く**: 装置モデルのコマンドを呼ぶ要素に、手順書 05 の写し方（skill `device-gui-bindings` の表と同じ）で書く。
    - `allowedIn` → `enabledWhen` に `device.state`、`stale` の制約 → `!device.stale &&`、`lockout` → `state == 'ready'` と `transition: sending`、`interlock` → 条件（`device.doorClosed`）と `errors`。
    - `confirm: required` → `confirm: { dialog, message }`（文言はデザインのダイアログから一字一句）と、ダイアログの `confirms`・`cancels`。
+   - **キャンセルをバックエンドに伝えるか**はダイアログごとに決める（装置モデルには書かない）。デザインのダイアログの操作仕様（「キャンセルを記録する」「確認待ちを解除する」等）と、
+     OpenAPI にキャンセルの通知の操作（装置を動かさない操作）があるかを突き合わせ、両方が揃えば「キャンセル」に `call: <通知の operationId>` と `x-draft-source` を付ける。
+     片方しか無い・読み取れないときは `call` を書かずに `x-review`（`safety: true`）で聞く。確認したコマンドそのものや他の装置コマンドは呼ばない（検査のエラー）。
    - `priority: emergency` → `enabledWhen`・`visibleWhen`・`confirm`・`transition` を付けない。
    - エラー表の種類ごとに `errors.<種類>`。文言のキーは `message.<名前>`。
 4. **使わない操作を書く**: OpenAPI の操作のうち、どの要素からも呼ばないものを `unbound: { <operationId>: "<理由>" }` に書く。理由が分からなければ `x-review`。
