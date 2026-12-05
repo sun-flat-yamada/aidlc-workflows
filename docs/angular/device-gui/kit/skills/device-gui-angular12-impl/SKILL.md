@@ -47,7 +47,7 @@ description: Use in AI-DLC code-generation (plan and implementation) for a devic
 | Zone | Files | Rule |
 | --- | --- | --- |
 | Reuse | src/app/core/api/api-client.ts, src/app/shared/ui/confirm-dialog/** … | import only; no edit |
-| Append-only | src/app/app-routing.module.ts（ルート 1 行）, src/app/core/menu/menu-items.ts（1 項目） | add lines; never remove or reorder |
+| Append-only | src/app/app-routing.module.ts（ルート 1 行。`**` の直前に挿入）, src/app/core/menu/menu-items.ts（1 項目） | add lines; never remove or reorder |
 | New / rebuild | src/app/features/dashboard/** | this Unit's files |
 | Delete | （無し） | — |
 
@@ -55,6 +55,9 @@ Order: models → API services → DeviceStatusStore → page component (templat
 ```
 
 Reuse・Append-only は P1 で人が承認した境界から取る。勝手に広げたり狭めたりしない。
+
+- ルートは `Routes` の末尾ではなく、ワイルドカード `{ path: '**' }` の**直前**に挿入する（後ろに足すと到達しない）。
+- 設定値の入力は、`form.dirty` の間ポーリングで上書きしない・本文は `getRawValue()`・有効/無効は TS の `enable()/disable({ emitEvent: false })`（手順書 04 §4「設定値の入力」）。
 
 ## 検証の反復（ファイルの塊ごと）
 
@@ -78,6 +81,6 @@ npx ng test --watch=false --browsers=ChromeHeadless --code-coverage
 ## 終わりの条件
 
 - ビルド・lint・単体テスト・カバレッジが緑。
-- `git diff --stat` に Reuse のファイルが無く、Append-only のファイルは追加行だけ。
+- `aidlc angular-boundary-check --base <P7 を始める前のコミット>` がエラー 0（Reuse のファイルの変更が無く、Append-only のファイルは追加行だけ）。
 - 差分に `standalone:`・`inject(`・`signal(`・`@if (`・`input(`・`provideHttpClient` が無い。
 - skill `device-gui-review` の反証レビューの指摘を片付けた。

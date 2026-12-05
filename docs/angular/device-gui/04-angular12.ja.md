@@ -41,7 +41,20 @@ src/app/features/dashboard/
 │   ├── alarm-api.service.ts/.spec.ts
 │   └── device.model.ts                    OpenAPI の schema から作る型
 └── (既存の共通部品は import するだけ。コピーしない)
-src/app/app-routing.module.ts         ← Append-only（ルートを 1 行足すだけ）
+src/app/app-routing.module.ts         ← Append-only（ルートを 1 行足すだけ。ワイルドカード `**` の直前に）
+```
+
+**ルートは `{ path: '**' }` の直前に足します。** 既存のアプリの `Routes` の末尾には、ほぼ必ず 404 のフォールバック
+`{ path: '**', redirectTo: '…' }` があります。ルーターは上から順に照合するので、その後ろに足したルートには到達しません（`/dashboard` が `**` に吸い込まれる）。
+既存の行は変えず、`**` の行の前に新しい行を挿入します（Append-only の「追加行だけ」はそのまま守れます）。
+
+```ts
+const routes: Routes = [
+  { path: '', component: HomeComponent },
+  { path: 'settings', loadChildren: () => import('./features/settings/settings.module').then((m) => m.SettingsModule) },
+  { path: 'dashboard', loadChildren: () => import('./features/dashboard/dashboard.module').then((m) => m.DashboardModule) },  // ← 足した行
+  { path: '**', redirectTo: '' },   // 最後のまま
+];
 ```
 
 ---
@@ -140,6 +153,31 @@ onEmergencyStopPressed(): void {
 - **コマンドを自動で再送しない**（装置が受け付けたかどうか分からない状態で再送すると二重に動く）。失敗は文言で知らせ、人がもう一度押す。
 - 文言は装置モデルのエラー表と UI Bindings の Messages から一字一句写す（`MESSAGES` 定数 1 か所）。
 - テンプレートでは `[disabled]="!vm.canStart"`、`data-ui-id="start-button"`、`*ngIf="vm$ | async as vm"`。非常停止のボタンだけは `disabled` を付けない。
+
+### 設定値の入力（ポーリングと Reactive Forms）<a id="setpoint-form-and-polling"></a>
+
+設定値の入力欄（`setpoint-input`）は、装置の現在値を初期値に出しつつ、1 秒ごとのポーリングで書き換わります。次の 3 つを守らないと、
+タッチパネルのテンキーで入力している途中の数字が装置の旧い値に戻ったり、送信本文から項目が抜けたりします。
+
+```ts
+readonly form = this.fb.group({ setpoint: [null as number | null, [Validators.required, Validators.min(20), Validators.max(80)]] });
+
+ngOnInit(): void {
+  // 1. 入力中（dirty）の間はポーリングの値で上書きしない。送信が終わったら markAsPristine() で再び追従させる
+  this.store.status$.pipe(filter((s): s is DeviceStatus => !!s), filter(() => !this.form.dirty), takeUntil(this.destroy$))
+    .subscribe((s) => this.form.patchValue({ setpoint: s.setpoint }, { emitEvent: false }));
+  // 2. 有効・無効は TS 側で切り替える（formControlName の要素に [disabled] を付けない。Angular が警告し、値の扱いがずれる）
+  //    vm.canApply は UI Bindings の setpoint-input の enabledWhen を写したもの（vm$ に canStart と並べて足す）
+  this.vm$.pipe(map((vm) => vm.canApply), distinctUntilChanged(), takeUntil(this.destroy$))
+    .subscribe((ok) => (ok ? this.form.enable({ emitEvent: false }) : this.form.disable({ emitEvent: false })));
+}
+
+onApplyPressed(): void {
+  // 3. 無効にした項目は form.value から消える。送信本文は getRawValue() から作る
+  const { setpoint } = this.form.getRawValue();
+  this.commands$.next({ send: () => this.api.putSetpoint({ setpoint: setpoint as number }).pipe(tap(() => this.form.markAsPristine())) });
+}
+```
 
 ---
 
@@ -252,6 +290,10 @@ it('[ST-DASH-040] 3 秒読めないと通信途絶を出し、非常停止以外
 - 押せない（`disabled`）だけでなく、条件が整えば押せることも確かめる。押せないことしか見ないテストは、ガードが常に `true` でも通ってしまう。
 - 受け入れケースに対応する単体テストには、タイトルにケース ID を書く（追跡のため）。
 - 各 API 呼び出しについて、成功・UI Bindings が扱う各エラー種別・その後の画面状態を確かめる。カバレッジの閾値は 80/70/80/80。
+- **カバレッジを機械で判定するには、P0 で `karma.conf.js` を確かめる。** Angular 12 の既定は `coverageReporter: { dir: …, subdir: '.', reporters: [{ type: 'html' }, { type: 'text-summary' }] }` で、
+  閾値の判定に使う `{ type: 'json-summary' }` がありません（プロジェクトによっては `subdir` がブラウザ名になり、出力先も変わります）。
+  `json-summary` を足すか、`check: { global: { statements: 80, branches: 70, functions: 80, lines: 80 } }` を Karma 自身に判定させるかを、
+  人の承認を得て P0 で決め、`project.md` に書きます（既存の設定を黙って変えない）。
 
 ---
 
@@ -263,6 +305,9 @@ it('[ST-DASH-040] 3 秒読めないと通信途絶を出し、非常停止以外
 | AI が `standalone: true` や `inject()` を書く | 新しい版の知識が優先された | `aidlc angular-env` の結果と skill `device-gui-angular12-impl` を読ませ直す。差分の目印（§1）で差し戻す |
 | ポーリングが画面を離れても続く | `takeUntil` が無い・ストアを `providedIn: 'root'` にした | 画面の `providers` で提供し、`ngOnDestroy` で止める |
 | `OnPush` で表示が変わらない | フィールドを直接書き換えた | `BehaviorSubject` + `async` パイプにする |
+| 新しい画面の URL を開くとホームに戻る | ルートを `{ path: '**' }` の後ろに足した | `**` の直前に挿入する（§2） |
+| 入力中の設定値が 1 秒ごとに元に戻る | ポーリングの値を `dirty` のフォームにも `patchValue` した | `!form.dirty` のときだけ反映する（§4） |
+| 設定変更が 400 で返る（項目が無い） | 無効にした項目が `form.value` から抜けた | `form.getRawValue()` で本文を作る。`formControlName` に `[disabled]` を付けない（§4） |
 | Karma が `ChromeHeadless` を見つけない | CI に Chrome が無い | `CHROME_BIN` を設定する。Puppeteer を足すのは別の変更で |
 | Playwright が `ng serve` を起動できない | `webServer` が道具用 Node で ng を動かした | §5 の `APP_NODE` を設定する |
 

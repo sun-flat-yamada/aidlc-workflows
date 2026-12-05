@@ -20,6 +20,8 @@
 | Python 3.11.5 以上 + `uv` | — | graphify | 推奨 |
 
 > **Node.js が 2 本要る理由。** Angular 12 は Node 14 までしか支えません（Node 17 以上では `ERR_OSSL_EVP_UNSUPPORTED` でビルドが止まります）。
+> Node 16 は `@angular/*` の `engines`（`^12.14.1 || >=14.0.0`）では弾かれず実際に動くことが多いものの、angular.dev の互換表（12.2.x も `^12.14.0 || ^14.15.0`）には無いため、
+> `aidlc angular-env` は範囲外として警告します。Node 16 に固定している案件では、その判断を `project.md` に書いてから警告を受け入れます。
 > 一方、Angular CLI MCP の `ng mcp`（CLI 20.2 以降）と現行の Playwright は Node 18〜22 以上を要ります。
 > アプリはアプリ用の Node で、道具は道具用の Node で動かし、**アプリの依存関係や `NODE_OPTIONS` をいじって合わせることはしません**（`angular` プラグインの規約）。
 
@@ -78,6 +80,9 @@ graphify --version
 
 - reverse-engineering の中で `aidlc atlas-graph build` が `GRAPHIFY_BACKEND=none`（LLM を呼ばない・外部送信なし）で全ソースを数え、`aidlc/codebase-atlas/graph/<repo>/` に置きます。
 - 同じグラフは**どこを読むかを決める索引**にもなります（`graphify explain "DeviceService" --graph <graph.json>` など。使い方は [03. 工程 P1](03-workflow.ja.md#p1-as-is)）。
+- **死角**: LLM なしの graphify は `.html`（Angular のテンプレート）を文書として扱い、OpenAPI の YAML も読みません。テンプレートでどの子部品を使っているか、
+  画面がどの API を呼ぶかはグラフに無いので、`atlas-coverage` が通っても「この部品は使われていない」とは言えません。
+  P1 では `aidlc angular-as-is-scan`（ルート・コードで開くダイアログ・参照されない部品・`HttpClient` の直接呼び出しを `path:line` 付きで挙げ、`--check` で codekb と突き合わせる）とセレクタ検索を併用します。
 - 上流の [Graphify-Labs/graphify](https://github.com/Graphify-Labs/graphify)（PyPI の `graphifyy`）は `/graphify` skill・フック・MCP サーバーも持ちますが、
   ゲートの数え方を固定するため、**この手順書では検証済みコミットの CLI だけを使います**。上流の skill やフックを同じリポジトリに入れる場合は、
   数え直しのグラフ（`aidlc/codebase-atlas/graph/`）とは別の出力先にしてください。
@@ -90,8 +95,8 @@ Angular CLI の MCP サーバー（`ng mcp`）は CLI 20.2 で入った機能で
 **道具用 Node で動く新しい CLI を版を固定して横で動かす「ブリッジ方式」**を使います。詳しい理由と使えるツールは
 [04. Angular 12 での書き方 §6](04-angular12.ja.md#angular-cli-mcp-on-angular-12) にまとめました。
 
-**この版の `aidlc angular-mcp` を Angular 12 のプロジェクトで実行しないでください。** このコマンドはプロジェクトの CLI で `ng mcp` を起動する設定を書くため、
-Angular 12 では起動のたびに `"mcp" is invalid` で失敗します（`--bridge` はこの版では受け付けず、黙って無視されます）。
+**この版の `aidlc angular-mcp` は Angular 12 では使えません。** このコマンドはプロジェクトの CLI で `ng mcp` を起動する設定だけを書けるため、
+プロジェクトの CLI が 20.2 未満なら何も書かずに `` `ng mcp` needs 20.2 or later. Nothing changed. `` と言って止まります（`--bridge` はこの版では受け付けません）。
 ブリッジの設定コマンドは、別の変更（`fork/custom-for-angular` で審査中）で入る予定です。入った版では、そのコマンドの説明（`aidlc angular-mcp --help`）に従ってください。
 
 それまでは、ホストの MCP 設定に手で書きます（Claude Code の `.mcp.json` の例。`<NODE22_DIR>` は道具用 Node の `bin`、Windows では `node.exe` のあるフォルダ）。

@@ -93,14 +93,52 @@ aidlc angular-device-check <device-model.yaml> [--bindings <frontend-components.
 
 | オプション | 内容 |
 | --- | --- |
-| `--bindings <file>` | UI Bindings と突き合わせる（複数指定可）。コマンドを呼ぶ要素の `enabledWhen` が `allowedIn` と合うか、確認必須のコマンドに確認ダイアログと「実行」「キャンセル」があるか、非常停止にガードや確認が無いか |
-| `--cases <json>` | `angular-cases` が出した JSON と突き合わせる。すべての `SAF-*` を要求 ID に持つケースがあるか、各コマンドの要求を期待するケースがあるか |
+| `--bindings <file>` | UI Bindings と突き合わせる（複数指定可）。コマンドを呼ぶ要素の `enabledWhen` が `allowedIn` と合うか、確認必須のコマンドに確認ダイアログと「実行」「キャンセル」（どちらも `on.press`。「キャンセル」は API を呼ばない）があるか、非常停止にガードや確認が無いか |
+| `--cases <json>` | `angular-cases` が出した JSON と突き合わせる。すべての `SAF-*` を要求 ID に持つケースがあるか、各コマンドの要求を期待するケースがあるか。要求のパスは OpenAPI の `servers` のベースパス込みで完全一致（`servers` が無ければ末尾一致）、期待する送信本文の項目は要求スキーマにあるか、モック応答の状態コードは宣言済みか |
 | `--record <dir>` | AI-DLC の記録から `construction/*/functional-design/frontend-components.md` と `construction/build-and-test/angular-acceptance-cases.json` を集める |
 | `--matrix <out.md>` | 安全制約 × コマンド × 画面要素 × ケースの追跡表（`safety-matrix.md`）を出力 |
 | `--json` | 検査結果を JSON 出力 |
 
-- 検査の段階: 装置モデル自体 → OpenAPI（モデルの `apiSpecs`）→ UI Bindings → 受け入れケース。渡したものまで検査し、`checked` に出します。
+- 検査の段階: 装置モデル自体 → OpenAPI（モデルの `apiSpecs`。複数の文書で同じ `operationId` はエラー）→ UI Bindings → 受け入れケース。渡したものまで検査し、`checked` に出します。
 - 終了コード: `0` = エラーなし / `1` = エラーあり / `2` = 引数エラー
+
+### `aidlc angular-boundary-check`
+
+人が P1 で承認した境界（Reuse = 変更しない / Append-only = 追記だけ）を、`git diff` で機械的に確かめます。**読むだけで、戻しはしません**（直すのは人か、失敗分類 B に従うエージェント）。
+
+```bash
+aidlc angular-boundary-check [--base <ref>] [--from <project.md|plan.md>]... [--json]
+```
+
+| オプション | 内容 |
+| --- | --- |
+| `--base <ref>` | 比べる起点（既定 `HEAD` = まだコミットしていない変更）。P7 のゲートでは P7 を始める前のコミットを渡す |
+| `--from <file>` | 境界の一覧を読むファイル（既定は `aidlc/spaces/*/memory/project.md`）。`- Reuse（変更しない）:` / `- Append-only（追記だけ）:` で始まる行（バッククォートで囲んだグロブ）と、計画の `## Change Impact Map` の表の Reuse・Append-only の行を読む |
+| `--json` | 結果を JSON 出力 |
+
+- エラー: Reuse に当たるファイルの変更（追加・削除・未追跡の新規ファイルを含む）、Append-only に当たるファイルの削除行（並べ替えも削除として出る）、雛形のまま（`<…>`）の境界
+- 警告: `package.json`・ロックファイルの変更、境界の一覧が見つからない
+- 終了コード: `0` = エラーなし / `1` = エラーあり / `2` = 引数エラー・`git diff` の失敗
+
+### `aidlc angular-as-is-scan`
+
+LLM なしの graphify が数えない Angular の構造を、`path:line` 付きで挙げます（graphify は `.html` テンプレートを文書として扱い、OpenAPI も読まないため）。
+P1 の codekb がそれらに触れているかを `--check` で突き合わせます。
+
+```bash
+aidlc angular-as-is-scan [--wrapper <ClassName>]... [--out <file.md>] [--json]
+aidlc angular-as-is-scan --check <codekb のファイルかフォルダ>... [--wrapper <ClassName>]...
+```
+
+| 挙げるもの | 読み方 | `--check` で codekb に要る語 |
+| --- | --- | --- |
+| ルート | `Routes` / `RouterModule.forRoot/forChild` の `path` と `component` / `loadChildren` / `redirectTo` | 部品のクラス名か、遅延読み込みのモジュールのパス |
+| コードで開くダイアログ | `.open(SomeComponent` | 部品のクラス名 |
+| 参照されない部品 | テンプレートのセレクタ・ルート・ダイアログ・`bootstrap`・他のコード（モジュールの宣言と spec を除く）のどれにも出ない `@Component` | 部品のクラス名（死蔵か、動的に作るかを書く） |
+| 直接の HTTP 呼び出し | `HttpClient`（と `--wrapper` のクラス）を型に持つフィールドの `.get/.post/.put/.patch/.delete/.request(` | そのファイルのパスか名前 |
+
+- 正規表現による読み取りで、TypeScript の構文木は使いません（プラグインは依存を持たない）。見落としの無い証明ではなく、読み漏れを見つける検算です。
+- 終了コード: `0` = 一覧を出した・`--check` で漏れなし / `1` = `--check` で漏れあり / `2` = 引数エラー
 
 ### `aidlc atlas-graph`
 

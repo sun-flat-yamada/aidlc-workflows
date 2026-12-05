@@ -34,6 +34,8 @@ import {
 import { readXlsx } from "../tools/angular-xlsx.ts";
 import { run as runBindingsSensor } from "../tools/aidlc-sensor-angular-ui-bindings.ts";
 import { checkDevice, renderDeviceMatrix } from "../tools/angular-device-lib.ts";
+import { globToRegExp, parseBoundaries } from "../tools/angular-boundary-lib.ts";
+import { scanAngular } from "../tools/angular-as-is-lib.ts";
 import { checkOpenApi, renderReview, reviewMarks } from "../tools/angular-openapi-lib.ts";
 
 setDefaultTimeout(NATIVE_FIXTURE_SETUP_TIMEOUT_MS);
@@ -1305,6 +1307,170 @@ components:
       expect(spawnSync(process.execPath, [tool], opts).status).toBe(2);
       expect(spawnSync(process.execPath, [tool, "docs/device-gui/api/device-api.openapi.yaml", "--review"], opts).status).toBe(2);
       expect(spawnSync(process.execPath, [tool, "missing.yaml"], opts).status).toBe(1);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("angular-boundary-check holds a change to the approved Reuse / Append-only lists", () => {
+  const git = (cwd: string, ...args: string[]) => {
+    const r = spawnSync("git", args, { cwd, encoding: "utf-8" });
+    if (r.status !== 0) throw new Error(r.stderr);
+    return r.stdout;
+  };
+  const setup = () => {
+    const dir = mkdtempSync(join(tmpdir(), "aidlc-angular-boundary-"));
+    const write = (rel: string, text: string) => {
+      mkdirSync(dirname(join(dir, rel)), { recursive: true });
+      writeFileSync(join(dir, rel), text);
+    };
+    write("src/app/core/api/api-client.ts", "export class ApiClient {}\n");
+    write("src/app/app-routing.module.ts", "const routes = [\n  { path: '', component: HomeComponent },\n  { path: '**', redirectTo: '' },\n];\n");
+    write("package.json", '{ "dependencies": { "@angular/core": "~12.2.0" } }\n');
+    write(
+      "aidlc/spaces/default/memory/project.md",
+      "## 境界（判断 D-05）\n\n- Reuse（変更しない）: `src/app/core/**`, `src/app/shared/**`\n- Append-only（追記だけ）: `src/app/app-routing.module.ts`\n",
+    );
+    git(dir, "init", "-q");
+    git(dir, "-c", "user.email=t@example.com", "-c", "user.name=t", "add", "-A");
+    git(dir, "-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-q", "-m", "base");
+    return { dir, write };
+  };
+  const run = (dir: string, ...args: string[]) =>
+    spawnSync(process.execPath, [join(PLUGIN_ROOT, "tools", "angular-boundary-check.ts"), ...args], {
+      timeout: remainingOperationTimeoutMs(NATIVE_STARTUP_TIMEOUT_MS),
+      encoding: "utf-8",
+      env: { ...process.env, AIDLC_PROJECT_DIR: dir },
+    });
+
+  test("parses the project.md bullets and a Change Impact Map, and flags placeholders", () => {
+    const b = parseBoundaries(
+      [
+        "- Reuse（変更しない）: `<src/app/core/**>`, `src/app/shared/**`",
+        "| Reuse | src/app/core/api/api-client.ts, src/app/shared/ui/confirm-dialog/** … | import only; no edit |",
+        "| Append-only | src/app/app-routing.module.ts（ルート 1 行）, src/app/core/menu/menu-items.ts（1 項目） | add lines |",
+        "| Delete | （無し） | — |",
+      ].join("\n"),
+    );
+    expect(b.reuse).toEqual(["src/app/shared/**", "src/app/core/api/api-client.ts", "src/app/shared/ui/confirm-dialog/**"]);
+    expect(b.appendOnly).toEqual(["src/app/app-routing.module.ts", "src/app/core/menu/menu-items.ts"]);
+    expect(b.unfilled).toEqual(["Reuse: <src/app/core/**>"]);
+    expect(globToRegExp("src/app/core/**").test("src/app/core/api/x.ts")).toBe(true);
+    expect(globToRegExp("src/app/core").test("src/app/core/api/x.ts")).toBe(true);
+    expect(globToRegExp("src/*.ts").test("src/app/x.ts")).toBe(false);
+  });
+
+  test("a clean append passes; an edited Reuse file, a removed Append-only line and a new Reuse file are errors", () => {
+    const { dir, write } = setup();
+    try {
+      write("src/app/app-routing.module.ts", "const routes = [\n  { path: '', component: HomeComponent },\n  { path: 'dashboard', loadChildren: () => import('./features/dashboard/dashboard.module').then((m) => m.DashboardModule) },\n  { path: '**', redirectTo: '' },\n];\n");
+      write("src/app/features/dashboard/dashboard.module.ts", "export class DashboardModule {}\n");
+      const ok = run(dir);
+      expect(ok.status, ok.stdout + ok.stderr).toBe(0);
+      write("src/app/core/api/api-client.ts", "export class ApiClient { x = 1; }\n");
+      write("src/app/core/api/extra.ts", "export const y = 1;\n");
+      write("src/app/app-routing.module.ts", "const routes = [\n  { path: 'dashboard', component: DashboardComponent },\n  { path: '**', redirectTo: '' },\n];\n");
+      write("package.json", '{ "dependencies": { "@angular/core": "~13.0.0" } }\n');
+      const bad = run(dir);
+      expect(bad.status).toBe(1);
+      expect(bad.stdout).toContain("ERROR src/app/core/api/api-client.ts: Reuse (src/app/core/**): changed");
+      expect(bad.stdout).toContain("ERROR src/app/core/api/extra.ts: Reuse (src/app/core/**): changed");
+      expect(bad.stdout).toContain("ERROR src/app/app-routing.module.ts: Append-only (src/app/app-routing.module.ts): 1 line(s) removed or changed");
+      expect(bad.stdout).toContain("WARNING package.json: a dependency manifest changed");
+      expect(run(dir, "--base", "no-such-ref").status).toBe(2);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("angular-as-is-scan lists what a code-only graph misses and checks the P1 records name it", () => {
+  const setup = () => {
+    const dir = mkdtempSync(join(tmpdir(), "aidlc-angular-asis-"));
+    const write = (rel: string, text: string) => {
+      mkdirSync(dirname(join(dir, rel)), { recursive: true });
+      writeFileSync(join(dir, rel), text);
+    };
+    write("angular.json", JSON.stringify({ projects: { app: { root: "", sourceRoot: "src" } } }));
+    write(
+      "src/app/app-routing.module.ts",
+      [
+        "import { NgModule } from '@angular/core';",
+        "import { RouterModule, Routes } from '@angular/router';",
+        "const routes: Routes = [",
+        "  { path: '', component: HomeComponent },",
+        "  { path: 'settings', component: SettingsComponent, children: [{ path: 'net', component: NetComponent }] },",
+        "  { path: 'dashboard', loadChildren: () => import('./features/dashboard/dashboard.module').then((m) => m.DashboardModule) },",
+        "  // { path: 'old', component: OldComponent },",
+        "  { path: '**', redirectTo: '' },",
+        "];",
+        "@NgModule({ imports: [RouterModule.forRoot(routes)], exports: [RouterModule] })",
+        "export class AppRoutingModule {}",
+      ].join("\n"),
+    );
+    write("src/app/app.module.ts", "@NgModule({ declarations: [AppComponent, StatusLedComponent, LegacyGaugeComponent], bootstrap: [AppComponent] })\nexport class AppModule {}\n");
+    write("src/app/app.component.ts", "@Component({ selector: 'app-root', templateUrl: './app.component.html' })\nexport class AppComponent {}\n");
+    write("src/app/app.component.html", "<app-status-led></app-status-led>\n<!-- <app-legacy-gauge></app-legacy-gauge> -->\n<router-outlet></router-outlet>\n");
+    write("src/app/shared/status-led.component.ts", "@Component({ selector: 'app-status-led', template: '<span></span>' })\nexport class StatusLedComponent {}\n");
+    write("src/app/shared/legacy-gauge.component.ts", "@Component({\n  selector: 'app-legacy-gauge',\n  templateUrl: './legacy-gauge.component.html',\n})\nexport class LegacyGaugeComponent {}\n");
+    write(
+      "src/app/home/home.component.ts",
+      [
+        "@Component({ selector: 'app-home', templateUrl: './home.component.html' })",
+        "export class HomeComponent {",
+        "  constructor(private readonly dialog: MatDialog, private readonly http: HttpClient, private api: ApiClient) {}",
+        "  stop() { this.dialog.open(ConfirmStopComponent, { data: {} }); }",
+        "  load() { return this.http.get<Status>('/api/v1/device/status'); }",
+        "  save() { return this.api.post('/api/v1/x', {}); }",
+        "}",
+      ].join("\n"),
+    );
+    write("src/app/home/home.component.spec.ts", "it('x', () => { http.get('/y'); });\n");
+    return { dir, write };
+  };
+
+  test("finds routes, a dialog, a component nothing names and direct HTTP calls, with their places", () => {
+    const { dir } = setup();
+    try {
+      const scan = scanAngular(dir, ["ApiClient"]);
+      expect(scan.routes.map((r) => `${r.path}=${r.component ?? r.loadChildren ?? `->${r.redirectTo}`}@${r.line}`)).toEqual([
+        "=HomeComponent@4",
+        "settings=SettingsComponent@5",
+        "net=NetComponent@5",
+        "dashboard=./features/dashboard/dashboard.module@6",
+        "**=->@8",
+      ]);
+      expect(scan.dialogs).toEqual([{ file: "src/app/home/home.component.ts", line: 4, component: "ConfirmStopComponent" }]);
+      expect(scan.unreferenced.map((c) => c.name)).toEqual(["LegacyGaugeComponent"]);
+      expect(scan.http.map((h) => `${h.method} ${h.via} ${h.file}:${h.line}`)).toEqual(["GET http src/app/home/home.component.ts:5", "POST api src/app/home/home.component.ts:6"]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("--check names what the P1 records leave out, and passes once they name it", () => {
+    const { dir, write } = setup();
+    const run = (...args: string[]) =>
+      spawnSync(process.execPath, [join(PLUGIN_ROOT, "tools", "angular-as-is-scan.ts"), ...args], {
+        timeout: remainingOperationTimeoutMs(NATIVE_STARTUP_TIMEOUT_MS),
+        encoding: "utf-8",
+        env: { ...process.env, AIDLC_PROJECT_DIR: dir },
+      });
+    try {
+      write("codekb/screens.md", "HomeComponent, SettingsComponent, NetComponent, dashboard.module\n");
+      const missing = run("--wrapper", "ApiClient", "--check", "codekb");
+      expect(missing.status).toBe(1);
+      expect(missing.stdout).toContain("dialog ConfirmStopComponent opened at src/app/home/home.component.ts:4");
+      expect(missing.stdout).toContain("unreferenced component LegacyGaugeComponent");
+      expect(missing.stdout).toContain("direct HTTP call GET via http at src/app/home/home.component.ts:5");
+      write("codekb/reuse.md", "ConfirmStopComponent (dialog). LegacyGaugeComponent: dead. Direct HTTP in src/app/home/home.component.ts\n");
+      const ok = run("--wrapper", "ApiClient", "--check", "codekb");
+      expect(ok.status, ok.stdout).toBe(0);
+      expect(run("--check").status).toBe(2);
+      const md = run("--out", "scan.md");
+      expect(md.status).toBe(0);
+      expect(readFileSync(join(dir, "scan.md"), "utf-8")).toContain("| `dashboard` | lazy: ./features/dashboard/dashboard.module |");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

@@ -66,6 +66,7 @@ AI-DLC の段（stage）の一般的な動きと、各段の `angular` プラグ
 | 1-1 | 👤 | `/aidlc` で作業を始める（依頼文 `P1-as-is.md`）。最初の段 `reverse-engineering` が既存コードを解析する |
 | 1-2 | 🤖 | `codebase-atlas` プラグインの手順: `aidlc atlas-graph build` で全ソースを数え、codekb の全主張に `path:line` を付け、`component-inventory.md` の各部品に `**Paths**:` を書き、公開前に `aidlc atlas-graph check` を通す |
 | 1-3 | 🤖 | `angular` プラグインの手順: MCP の `list_projects` でワークスペースの事実を記録（ブリッジでは `list_projects` だけ）、`aidlc angular-env` の結果を記録 |
+| 1-3b | 🤖 | `aidlc angular-as-is-scan --wrapper <API ラッパーのクラス>`: graphify（LLM なし）が数えない構造（ルート・コードで開くダイアログ・どこからも参照されない部品・`HttpClient` 等の直接呼び出し）を `path:line` 付きで挙げる。codekb を書いた後に `--check <codekb>` で、全部に触れているかを突き合わせる |
 | 1-4 | 🤖 | skill `device-gui-as-is`: 装置制御に関わる既存部品の**流用カタログ**（API ラッパー・エラーの型・インターセプター・ポーリング・確認ダイアログ・トースト・装置状態のストア・ルート定義・メニュー）と、**境界の候補**（Reuse / Append-only）を、根拠付きで codekb に足す |
 | 1-5 | 👤 | codekb を読み、`UNKNOWN` に答え、流用カタログと境界を承認する（D-05 を確定し、`project.md` に写す） |
 
@@ -81,6 +82,10 @@ AI-DLC の段（stage）の一般的な動きと、各段の `angular` プラグ
 ```
 
 **graphify を索引として使う**: 気になる部品の周りを、全文検索より先にグラフで当たると読む場所が絞れます（結果は索引で、根拠は原典の `path:line` を開いて確かめる）。
+
+> **graphify（LLM なし）の死角。** 検証済みの graphify は `.html` を文書として扱い（コードとして解析しない）、OpenAPI の YAML も設定ファイルとして読みません。
+> そのため、`templateUrl` のテンプレートでどの子部品（`<app-confirm-dialog>` など）が使われているか、どの画面がどの API を呼ぶかのエッジはグラフにありません。
+> 部品が「使われていない」と判断する前に `*.component.html` をセレクタで検索し、手順 1-3b の `angular-as-is-scan` の結果と合わせて決めます。
 
 ```bash
 G=aidlc/codebase-atlas/graph/<repo>/graphify-out/graph.json
@@ -105,7 +110,7 @@ git clone https://github.com/sun-flat-yamada/codebase-atlas.git
 - できた `specs/`（画面とルート・状態・HTTP 境界の仕様）を、AI-DLC の `aidlc/spaces/<space>/knowledge/as-is/` に置くか、P1 の依頼文でパスを渡して codekb の根拠にします。
 - サーバー側も同じリポジトリにあるなら `--playbook <サーバー側> --playbook angular-typescript` で併用します（Playbook の README 参照）。
 
-**ゲート**: ⚙ `atlas-citations`・`atlas-coverage` の指摘 0（graphify 未導入なら `atlas-coverage` は `not_checked`）。
+**ゲート**: ⚙ `atlas-citations`・`atlas-coverage` の指摘 0（graphify 未導入なら `atlas-coverage` は `not_checked`）。⚙ `aidlc angular-as-is-scan --check <codekb>` がエラー 0。
 👁 流用カタログに API ラッパーとエラーの型が載っている。Reuse / Append-only の線引きに納得できる。`angular-env` の版とコマンドが codekb にある。
 
 **戻り先**: 重要なフォルダが `## Outside Components` に落ちている → 1-2 をやり直させる。流用カタログが空 → 「`HttpClient` を使っている箇所と、それを包むクラスを全部挙げて」と具体的に頼む。
@@ -262,9 +267,13 @@ code-generation の計画では、skill device-gui-angular12-impl に従って�
 | 7-3 | 🤖 | ファイルの塊ごとに実装し、そのたびにアプリ用 Node で `ng build`・lint・`ng test --watch=false --code-coverage` を緑まで回す（閾値 80/70/80/80） |
 | 7-4 | 🤖 | テンプレートに UI Bindings の全 `data-ui-id` を付ける（ゲートで Level 4 が確かめる） |
 | 7-5 | 🤖 | skill `device-gui-review`: 別のコンテキスト（サブエージェント）で、差分を UI Bindings・装置モデルと突き合わせる反証レビューを行い、指摘を直す |
-| 7-6 | 👤 | 実装ゲート: `git diff` で Reuse のファイルが変わっていない、Append-only が追記だけ、`enabledWhen` が UI Bindings どおり、非常停止の経路にガードが無い |
+| 7-6 | 👤 | 実装ゲート: `enabledWhen` が UI Bindings どおり、非常停止の経路にガードが無い。Reuse / Append-only は下の ⚙ が確かめる |
 
-**ゲート**: ⚙ ビルド・lint・単体テスト・カバレッジが緑、`angular-test-integrity` と `angular-ui-bindings`（Level 4）の指摘 0。👁 7-2・7-6。
+Append-only のファイル（`app-routing.module.ts`・共通モジュール）に触れる前に、`graphify explain "<クラス名>" --graph "$G"` で呼び出し元を確かめると、
+既存の画面への波及を読む範囲が絞れます（テンプレートからの参照はグラフに無いので、セレクタ検索も併用）。
+
+**ゲート**: ⚙ ビルド・lint・単体テスト・カバレッジが緑、`angular-test-integrity` と `angular-ui-bindings`（Level 4）の指摘 0。
+⚙ `aidlc angular-boundary-check --base <P7 を始める前のコミット>` がエラー 0（Reuse の変更 0 件、Append-only の削除行 0。読むだけで、戻しはしない）。👁 7-2・7-6。
 
 ---
 
