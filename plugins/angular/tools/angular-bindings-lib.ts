@@ -95,6 +95,8 @@ export interface Operation {
   shared: boolean;
   source: string;
   doc: unknown;
+  /** Path part of `servers[0].url` (`/api/v1`), without a trailing slash; undefined when the document has no servers. */
+  basePath?: string;
 }
 
 function resolveRef(doc: unknown, schema: JsonSchema | undefined, depth = 0): JsonSchema | undefined {
@@ -109,7 +111,7 @@ function resolveRef(doc: unknown, schema: JsonSchema | undefined, depth = 0): Js
   return schema;
 }
 
-function propertiesOf(doc: unknown, schema: JsonSchema | undefined): Map<string, JsonSchema> {
+export function propertiesOf(doc: unknown, schema: JsonSchema | undefined): Map<string, JsonSchema> {
   const out = new Map<string, JsonSchema>();
   const s = resolveRef(doc, schema);
   if (!s) return out;
@@ -120,7 +122,7 @@ function propertiesOf(doc: unknown, schema: JsonSchema | undefined): Map<string,
   return out;
 }
 
-function requiredOf(doc: unknown, schema: JsonSchema | undefined): string[] {
+export function requiredOf(doc: unknown, schema: JsonSchema | undefined): string[] {
   const s = resolveRef(doc, schema);
   return [...(s?.required ?? []), ...(s?.allOf ?? []).flatMap((p) => requiredOf(doc, p))];
 }
@@ -146,9 +148,24 @@ function jsonContent(content: unknown): JsonSchema | undefined {
   return isObj(json) ? (json.schema as JsonSchema | undefined) : undefined;
 }
 
+/** A request body or response object, through its `$ref` (`#/components/requestBodies/X`) when it has one. */
+function derefObject(doc: unknown, node: unknown, depth = 0): Obj | undefined {
+  if (!isObj(node) || depth > 20) return undefined;
+  return typeof node.$ref === "string" ? derefObject(doc, resolveRef(doc, { $ref: node.$ref } as JsonSchema), depth + 1) : node;
+}
+
+/** The path part of the first server URL: `/api/v1` for `/api/v1/`, `https://host/api/v1` or `{scheme}://host/api/v1`. */
+export function serverBasePath(doc: unknown): string | undefined {
+  if (!isObj(doc) || !Array.isArray(doc.servers) || !isObj(doc.servers[0]) || typeof doc.servers[0].url !== "string") return undefined;
+  const url = doc.servers[0].url.trim();
+  const path = url.replace(/^[A-Za-z{][^:/]*:\/\/[^/]*/, "").split(/[?#]/)[0];
+  return path.replace(/\/+$/, "");
+}
+
 export function operationsOf(doc: unknown, source: string): Operation[] {
   if (!isObj(doc) || !isObj(doc.paths)) return [];
   const ops: Operation[] = [];
+  const basePath = serverBasePath(doc);
   for (const [p, item] of Object.entries(doc.paths)) {
     if (!isObj(item)) continue;
     for (const method of ["get", "put", "post", "patch", "delete"]) {
@@ -156,20 +173,43 @@ export function operationsOf(doc: unknown, source: string): Operation[] {
       if (!isObj(op) || typeof op.operationId !== "string") continue;
       const responses = isObj(op.responses) ? op.responses : {};
       const okCode = Object.keys(responses).find((c) => /^2\d\d$/.test(c));
+      const body = derefObject(doc, op.requestBody);
+      const ok = okCode ? derefObject(doc, responses[okCode]) : undefined;
       ops.push({
         operationId: op.operationId,
         method: method.toUpperCase(),
         path: p,
-        requestSchema: isObj(op.requestBody) ? jsonContent(op.requestBody.content) : undefined,
-        responseSchema: okCode && isObj(responses[okCode]) ? jsonContent((responses[okCode] as Obj).content) : undefined,
+        requestSchema: body ? jsonContent(body.content) : undefined,
+        responseSchema: ok ? jsonContent(ok.content) : undefined,
         responseCodes: Object.keys(responses),
         shared: op["x-ui-binding"] === "shared",
         source,
         doc,
+        basePath,
       });
     }
   }
   return ops;
+}
+
+/**
+ * Whether a request path (`/api/v1/runs/7?x=1`, or a full URL) is this operation's.
+ * With a server base path the whole path must match `basePath + path`; without
+ * servers the base is unknown, so any prefix is accepted (angular-openapi-check
+ * warns about the missing servers).
+ */
+export function requestMatches(op: Pick<Operation, "path" | "basePath">, requestPath: string): boolean {
+  const actual = requestPath.trim().replace(/^[A-Za-z][^:/]*:\/\/[^/]*/, "").split(/[?#]/)[0];
+  // `{id}` in a path (or a server variable in the base) is one segment.
+  const pattern = (p: string) =>
+    p
+      .split(/(\{[^}]+\})/)
+      .map((part) => (/^\{[^}]+\}$/.test(part) ? "[^/]+" : part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")))
+      .join("");
+  const body = pattern(op.path.startsWith("/") ? op.path : `/${op.path}`);
+  if (op.basePath === undefined) return new RegExp(`(^|/)${body.slice(1)}$`).test(actual);
+  const base = op.basePath && !op.basePath.startsWith("/") ? `/${op.basePath}` : op.basePath;
+  return new RegExp(`^${pattern(base)}${body}$`).test(actual);
 }
 
 /** OpenAPI documents in the fenced yaml/json blocks of a Markdown file (contract-summary.md). */

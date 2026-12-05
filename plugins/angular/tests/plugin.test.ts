@@ -23,7 +23,7 @@ import { bridgeEntry, bridgeNodeFits, isPluginEntry, serverEntry, supportsMcp } 
 import { bridgeEnv, npxScript } from "../tools/angular-mcp-bridge.ts";
 import { inspect, minVersion, pinFits, recommendNode, satisfies } from "../tools/angular-env-lib.ts";
 import { deflateRawSync } from "node:zlib";
-import { checkBindings, extractBindingsYaml, parseYaml } from "../tools/angular-bindings-lib.ts";
+import { checkBindings, extractBindingsYaml, operationsOf, parseYaml, requestMatches } from "../tools/angular-bindings-lib.ts";
 import {
   hashCases,
   parseCsv,
@@ -1130,7 +1130,73 @@ describe("angular-device-check traces the device model to the screen and the cas
     const kept = cases.filter((c) => !(c.requirements ?? []).includes("SAF-003") && !c.expectedApi.some((r) => r.path.endsWith("/alarms/ack")));
     const out = run(model, table, kept);
     expect(messages(out)).toContain("safety.SAF-003: no acceptance case verifies SAF-003");
-    expect(messages(out, "warnings")).toContain("commands.ackAlarms: no acceptance case expects the request POST /alarms/ack");
+    expect(messages(out, "warnings")).toContain("commands.ackAlarms: no acceptance case expects the request POST /api/v1/alarms/ack");
+  });
+
+  test("one operationId in two apiSpecs is an error, not a silent replacement", () => {
+    const { model } = load();
+    const dir = mkdtempSync(join(tmpdir(), "angular-device-dup-"));
+    const second = join(dir, "alarm-api.openapi.yaml");
+    writeFileSync(second, "openapi: 3.0.3\ninfo: { title: x, version: '1' }\nservers: [{ url: /api/v1 }]\npaths:\n  /other/start:\n    post:\n      operationId: startRun\n      responses: { '202': { description: ok } }\n");
+    model.apiSpecs.push(second);
+    try {
+      expect(messages(run(model, null, null))).toContain(`duplicate operationId "startRun" (also in docs/device-gui/api/device-api.openapi.yaml)`);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("a confirmation is answered only by a press, and its cancel answer sends nothing", () => {
+    const { model, table } = load();
+    const els = table.screens.dashboard.elements;
+    els["start-confirm-cancel"].on = { change: { cancels: "start-button" } };
+    els["stop-confirm-cancel"].on.press.call = "stopRun";
+    const text = messages(run(model, table, null));
+    expect(text).toContain("start-confirm-cancel.on.change: cancels: start-button answers a confirmation, which is answered by pressing (on.press), not on change");
+    expect(text).toContain("no element of screen dashboard has on.press.cancels: start-button");
+    expect(text).toContain("stop-confirm-cancel.on.press.call: the cancel answer of stop-button must not call an API operation (it calls stopRun)");
+  });
+
+  test("a case request is matched against the server base path, and its body and mocked statuses against the contract", () => {
+    const { model, table, cases } = load();
+    const start = cases.find((c) => c.expectedApi.some((r) => r.path === "/api/v1/device/run/start"));
+    if (!start) throw new Error("the example has a case that starts the run");
+    const edited = cases.map((c) =>
+      c === start
+        ? {
+            ...c,
+            expectedApi: c.expectedApi.map((r) => (r.path === "/api/v1/device/run/start" ? { ...r, path: "/wrong-prefix/v99/device/run/start" } : r)),
+            mockApi: [...c.mockApi, { method: "POST", path: "/api/v1/device/run/start", status: 418, raw: "" }],
+          }
+        : c,
+    );
+    const out = run(model, table, edited);
+    const warnings = messages(out, "warnings");
+    expect(warnings).toContain(`cases.${start.id}.expectedApi: POST /wrong-prefix/v99/device/run/start is no operation of the contract`);
+    expect(warnings).toContain(`cases.${start.id}.mockApi: startRun declares no 418 response`);
+    const setpoint = cases.map((c) => (c === start ? { ...c, expectedApi: [{ method: "PUT", path: "/api/v1/device/setpoint", body: { setpont: 60 }, raw: "" }] } : c));
+    expect(messages(run(model, table, setpoint))).toContain(`cases.${start.id}.expectedApi: "setpont" is not a property of the putSetpoint request body`);
+    // A path without the base, or under another base, does not count as asserting the command.
+    const noBase = cases.map((c) => ({ ...c, expectedApi: c.expectedApi.map((r) => ({ ...r, path: r.path.replace("/api/v1", "") })) }));
+    expect(messages(run(model, table, noBase), "warnings")).toContain("commands.startRun: no acceptance case expects the request POST /api/v1/device/run/start");
+  });
+
+  test("request paths: the server base is part of the path; without servers any prefix is accepted", () => {
+    const doc = (servers: string) => parseYaml(`openapi: 3.0.3\n${servers}paths:\n  /runs/{id}:\n    put:\n      operationId: putRun\n      requestBody: { $ref: "#/components/requestBodies/Run" }\n      responses: { "200": { $ref: "#/components/responses/Ok" } }\ncomponents:\n  requestBodies:\n    Run: { content: { application/json: { schema: { type: object, properties: { a: { type: integer } } } } } }\n  responses:\n    Ok: { description: ok, content: { application/json: { schema: { type: object, properties: { b: { type: string } } } } } }\n`);
+    const [withBase] = operationsOf(doc("servers: [{ url: 'https://device.local:8080/api/v1/' }]\n"), "x");
+    expect(withBase.basePath).toBe("/api/v1");
+    expect(withBase.requestSchema).toBeDefined();
+    expect(withBase.responseSchema).toBeDefined();
+    expect(requestMatches(withBase, "/api/v1/runs/7?x=1")).toBe(true);
+    expect(requestMatches(withBase, "http://localhost:4200/api/v1/runs/7")).toBe(true);
+    expect(requestMatches(withBase, "/runs/7")).toBe(false);
+    expect(requestMatches(withBase, "/wrong/v99/runs/7")).toBe(false);
+    const [variable] = operationsOf(doc("servers: [{ url: '/api/{version}' }]\n"), "x");
+    expect(requestMatches(variable, "/api/v2/runs/7")).toBe(true);
+    const [noServers] = operationsOf(doc(""), "x");
+    expect(noServers.basePath).toBeUndefined();
+    expect(requestMatches(noServers, "/anything/runs/7")).toBe(true);
+    expect(requestMatches(noServers, "/anything/runs/7/more")).toBe(false);
   });
 
   test("the command reads an intent record, writes the matrix and exits 1 on an error", () => {

@@ -134,7 +134,13 @@
 | `... is a device command; it is sent only when the person presses an element ...` | コマンドを `press` 以外（`onEnter`・長押し・データの取得元）から送っている | UI Bindings。画面を開いただけで装置が動く経路を作らない |
 | `... is the emergency command; it is never behind a confirmation` | 非常停止に確認が付いている | UI Bindings から `confirm` を外す |
 | `no element of screen dashboard has on.press.confirms: <要素>` | 確認ダイアログの「実行」が元の要素を指していない | UI Bindings のダイアログのボタン |
+| `... answers a confirmation, which is answered by pressing (on.press), not on change` | 確認の答え（`confirms` / `cancels`）が `press` 以外のイベントに付いている | UI Bindings のダイアログのボタン（`on.press` に移す） |
+| `the cancel answer of stop-button must not call an API operation` | 確認ダイアログの「キャンセル」が API を呼ぶ（押すと装置が動く） | UI Bindings の「キャンセル」から `call` を外す |
+| `duplicate operationId "startRun" (also in ...)` | `apiSpecs` の 2 つの OpenAPI に同じ `operationId` がある（後の方で黙って上書きされていた） | API 担当がどちらかの名前を変える |
 | `no acceptance case verifies SAF-003` | 安全制約を確かめるケースが無い | テスト担当がケースを足す（AI は足さない） |
+| `cases.<ID>.expectedApi: "setpont" is not a property of the putSetpoint request body` | ケースの期待する送信本文に、OpenAPI の要求スキーマに無い項目がある | テスト担当がケースを直す（AI は直さない） |
+| （警告）`cases.<ID>.expectedApi: ... is no operation of the contract` / `cases.<ID>.mockApi: ...` | ケースのパスが OpenAPI に無い。`servers` のベースパス（`/api/v1`）込みで完全一致を見る | ケースか OpenAPI のパス |
+| （警告）`cases.<ID>.mockApi: startRun declares no 418 response` | ケースのモック応答の状態コードが OpenAPI に宣言されていない | OpenAPI に応答を足すか、ケースを直すかを人が決める |
 | （警告）``no screen element calls it; bind it, or mark it `ui: none` and say why`` | 画面から呼ばれないコマンドがある | 画面に要るなら UI Bindings に、要らないなら装置モデルに `ui: none` と理由 |
 | （警告）`... changes the device but is not a command of the model` | OpenAPI にある装置を変える操作が、装置モデルに無い | 装置担当が装置モデルに足すか、対象外と決める |
 
