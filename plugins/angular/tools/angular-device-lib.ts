@@ -23,7 +23,7 @@
 // Self-contained apart from its sibling plugin libraries; YAML via Bun.YAML.
 import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
-import { type CheckResult, type Finding, type Operation, operationsOf, parseYaml, schemaHasPath } from "./angular-bindings-lib.ts";
+import { type CheckResult, type Finding, type Operation, operationsOf, parseYaml, propertiesOf, requestMatches, schemaHasPath } from "./angular-bindings-lib.ts";
 import { reviewMarks } from "./angular-openapi-lib.ts";
 
 type Obj = Record<string, unknown>;
@@ -66,7 +66,7 @@ export interface BindingsTable {
 }
 
 export interface CasesFile {
-  cases?: { id?: unknown; requirements?: unknown; notes?: unknown; title?: unknown; conditions?: unknown; expectedApi?: unknown }[];
+  cases?: { id?: unknown; requirements?: unknown; notes?: unknown; title?: unknown; conditions?: unknown; expectedApi?: unknown; mockApi?: unknown }[];
 }
 
 export interface DeviceCheckInput {
@@ -346,15 +346,6 @@ function readModel(raw: unknown, err: (where: string, message: string) => void, 
   return model;
 }
 
-/** `/api/v1/runs/{id}` as a pattern for request paths, with or without a server prefix. */
-function pathPattern(path: string): RegExp {
-  const body = path
-    .split(/(\{[^}]+\})/)
-    .map((part) => (/^\{[^}]+\}$/.test(part) ? "[^/]+" : part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")))
-    .join("");
-  return new RegExp(`(^|/)${body.replace(/^\//, "")}$`);
-}
-
 function caseText(c: NonNullable<CasesFile["cases"]>[number]): string {
   const parts = [strings(c.requirements).join(" "), typeof c.notes === "string" ? c.notes : "", typeof c.title === "string" ? c.title : "", strings(c.conditions).join(" ")];
   return parts.join(" ");
@@ -397,7 +388,12 @@ export function checkDevice(input: DeviceCheckInput): DeviceCheckOutput {
     try {
       const text = readFileSync(file, "utf-8");
       const doc = file.endsWith(".json") ? JSON.parse(text) : parseYaml(text);
-      for (const op of operationsOf(doc, spec)) operations.set(op.operationId, op);
+      for (const op of operationsOf(doc, spec)) {
+        // Two documents with one operationId: the later would silently replace the earlier.
+        const first = operations.get(op.operationId);
+        if (first) err(`apiSpecs: ${spec}`, `duplicate operationId "${op.operationId}" (also in ${first.source})`);
+        else operations.set(op.operationId, op);
+      }
       for (const m of reviewMarks(doc, spec)) err(`apiSpecs: ${spec}: ${m.where}`, `the contract is still a draft here (x-review): ${m.question}`);
     } catch (e) {
       err("apiSpecs", `${spec} does not parse: ${e instanceof Error ? e.message : String(e)}`);
@@ -446,6 +442,16 @@ export function checkDevice(input: DeviceCheckInput): DeviceCheckOutput {
           if (isObj(el)) for (const [k, v] of Object.entries(el)) if (k !== "on") callsIn(v, `screens.${screenId}.elements.${elId}.${k}`, stray);
         for (const [where, call] of stray)
           if (model.commands.has(call)) err(`${table.file}: ${where}`, `${call} is a device command; it is sent only when the person presses an element, never on entering a screen or from a data source`);
+        // A confirmation is answered by pressing; the cancel answer sends nothing.
+        for (const [elId, el] of Object.entries(elements)) {
+          if (!isObj(el)) continue;
+          for (const [event, act] of actionsOf(el)) {
+            const at = `${table.file}: screens.${screenId}.elements.${elId}.on.${event}`;
+            for (const key of ["confirms", "cancels"] as const)
+              if (act[key] !== undefined && event !== "press") err(at, `${key}: ${String(act[key])} answers a confirmation, which is answered by pressing (on.press), not on ${event}`);
+            if (act.cancels !== undefined && act.call !== undefined) err(`${at}.call`, `the cancel answer of ${String(act.cancels)} must not call an API operation (it calls ${String(act.call)})`);
+          }
+        }
         for (const [elId, el] of Object.entries(elements)) {
           if (!isObj(el)) continue;
           const at = `${table.file}: screens.${screenId}.elements.${elId}`;
@@ -494,7 +500,7 @@ export function checkDevice(input: DeviceCheckInput): DeviceCheckOutput {
               else {
                 if (!ids.has(c.dialog)) err(`${at}.on.${event}.confirm.dialog`, `"${c.dialog}" is not an element of screen ${screenId}`);
                 if (typeof c.message !== "string" || !c.message.trim()) warn(`${at}.on.${event}.confirm.message`, "no confirmation text to copy verbatim");
-                const answers = Object.values(elements).filter(isObj).flatMap((other) => actionsOf(other).map(([, act]) => act));
+                const answers = Object.values(elements).filter(isObj).flatMap((other) => actionsOf(other).filter(([ev]) => ev === "press").map(([, act]) => act));
                 if (!answers.some((act) => act.confirms === elId)) err(`${at}.on.${event}.confirm`, `no element of screen ${screenId} has on.press.confirms: ${elId}`);
                 if (!answers.some((act) => act.cancels === elId)) err(`${at}.on.${event}.confirm`, `no element of screen ${screenId} has on.press.cancels: ${elId}`);
               }
@@ -521,16 +527,45 @@ export function checkDevice(input: DeviceCheckInput): DeviceCheckOutput {
       safetyCases.set(id, hits);
       if (hits.length === 0) err(`safety.${id}`, `no acceptance case verifies ${id} (name it in the case's requirement ids)`);
     }
+    const where = (o: Operation) => (o.basePath ? `${o.basePath}${o.path}` : o.path);
+    const opFor = (r: Obj) => [...operations.values()].find((o) => typeof r.method === "string" && r.method.toUpperCase() === o.method && typeof r.path === "string" && requestMatches(o, r.path));
     for (const cmd of model.commands.values()) {
       const o = operations.get(cmd.operationId);
       if (!o) continue;
-      const pattern = pathPattern(o.path);
       const hits = cases
-        .filter((c) => (Array.isArray(c.expectedApi) ? c.expectedApi : []).some((r) => isObj(r) && r.method === o.method && typeof r.path === "string" && pattern.test(r.path.split("?")[0])))
+        .filter((c) => (Array.isArray(c.expectedApi) ? c.expectedApi : []).some((r) => isObj(r) && opFor(r) === o))
         .map((c) => String(c.id));
       commandCases.set(cmd.operationId, hits);
-      if (hits.length === 0) warn(`commands.${cmd.operationId}`, `no acceptance case expects the request ${o.method} ${o.path}`);
+      if (hits.length === 0) warn(`commands.${cmd.operationId}`, `no acceptance case expects the request ${o.method} ${where(o)}`);
     }
+    // The requests and responses of the cases speak the contract: a test-first E2E built on a typo fails for the wrong reason.
+    if (operations.size)
+      for (const c of cases) {
+        const at = `cases.${String(c.id)}`;
+        for (const r of Array.isArray(c.expectedApi) ? c.expectedApi : []) {
+          if (!isObj(r) || typeof r.path !== "string") continue;
+          const o = opFor(r);
+          if (!o) {
+            warn(`${at}.expectedApi`, `${String(r.method)} ${r.path} is no operation of the contract (check the path, including the server base path)`);
+            continue;
+          }
+          if (!isObj(r.body)) continue;
+          const props = propertiesOf(o.doc, o.requestSchema);
+          if (!o.requestSchema) err(`${at}.expectedApi`, `${o.operationId} has no JSON request body, but the case expects one`);
+          else if (props.size) for (const k of Object.keys(r.body)) if (!props.has(k)) err(`${at}.expectedApi`, `"${k}" is not a property of the ${o.operationId} request body`);
+        }
+        for (const m of Array.isArray(c.mockApi) ? c.mockApi : []) {
+          if (!isObj(m) || typeof m.path !== "string") continue;
+          const o = opFor(m);
+          if (!o) {
+            warn(`${at}.mockApi`, `${String(m.method)} ${m.path} is no operation of the contract (check the path, including the server base path)`);
+            continue;
+          }
+          const status = String(m.status);
+          if (typeof m.status === "number" && !o.responseCodes.includes(status) && !o.responseCodes.includes("default") && !o.responseCodes.includes(`${status[0]}XX`))
+            warn(`${at}.mockApi`, `${o.operationId} declares no ${status} response (declared: ${o.responseCodes.join(", ") || "none"})`);
+        }
+      }
   }
   return done(model);
 }
