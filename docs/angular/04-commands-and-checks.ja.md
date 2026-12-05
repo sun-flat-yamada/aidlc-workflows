@@ -144,7 +144,7 @@ aidlc angular-device-check <device-model.yaml> [--bindings <frontend-components.
 
 | オプション | 内容 |
 | --- | --- |
-| `--bindings <file>` | UI Bindings と突き合わせる（複数指定可）。コマンドを呼ぶ要素の `enabledWhen` が `allowedIn` と合うか、確認必須のコマンドに確認ダイアログと「実行」「キャンセル」（どちらも `on.press`。「キャンセル」は API を呼ばない）があるか、非常停止にガードや確認が無いか |
+| `--bindings <file>` | UI Bindings と突き合わせる（複数指定可）。コマンドを呼ぶ要素の `enabledWhen` が `allowedIn` と合うか、確認必須のコマンドに確認ダイアログと「実行」「キャンセル」（どちらも `on.press`。「キャンセル」はコマンドを送らず、装置モデルに `onCancel` があればその通知だけを呼ぶ）があるか、非常停止にガードや確認が無いか |
 | `--cases <json>` | `angular-cases` が出した JSON と突き合わせる。すべての `SAF-*` を要求 ID に持つケースがあるか、各コマンドの要求を期待するケースがあるか。要求のパスは OpenAPI の `servers` のベースパス込みで完全一致（`servers` が無ければ末尾一致）、期待する送信本文の項目は要求スキーマにあるか、モック応答の状態コードは宣言済みか |
 | `--record <dir>` | AI-DLC の記録から `construction/*/functional-design/frontend-components.md` と `construction/build-and-test/angular-acceptance-cases.json` を集める |
 | `--matrix <out.md>` | 安全制約 × コマンド × 画面要素 × ケースの追跡表（`safety-matrix.md`）を出力 |

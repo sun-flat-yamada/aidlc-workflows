@@ -1240,7 +1240,7 @@ describe("angular-device-check traces the device model to the screen and the cas
     }
   });
 
-  test("a confirmation is answered only by a press, and its cancel answer sends nothing", () => {
+  test("a confirmation is answered only by a press, and its cancel answer never sends the command", () => {
     const { model, table } = load();
     const els = table.screens.dashboard.elements;
     els["start-confirm-cancel"].on = { change: { cancels: "start-button" } };
@@ -1248,7 +1248,55 @@ describe("angular-device-check traces the device model to the screen and the cas
     const text = messages(run(model, table, null));
     expect(text).toContain("start-confirm-cancel.on.change: cancels: start-button answers a confirmation, which is answered by pressing (on.press), not on change");
     expect(text).toContain("no element of screen dashboard has on.press.cancels: start-button");
-    expect(text).toContain("stop-confirm-cancel.on.press.call: the cancel answer of stop-button must not call an API operation (it calls stopRun)");
+    expect(text).toContain("stop-confirm-cancel.on.press.call: the cancel answer of stop-button sends stopRun itself: cancelling would do what the person declined");
+    const { model: m2, table: t2 } = load();
+    t2.screens.dashboard.elements["stop-confirm-cancel"].on.press.call = "ackAlarms";
+    expect(messages(run(m2, t2, null))).toContain(
+      "stop-confirm-cancel.on.press.call: the cancel answer of stop-button calls ackAlarms; a cancel sends nothing unless the device model names the notice (commands.stopRun.onCancel: ackAlarms)",
+    );
+  });
+
+  test("a backend that is told about the cancel: the model names the notice, and the cancel answer sends exactly it", () => {
+    const dir = mkdtempSync(join(tmpdir(), "angular-device-cancel-"));
+    const notices = join(dir, "confirm-api.openapi.yaml");
+    writeFileSync(
+      notices,
+      "openapi: 3.0.3\ninfo: { title: x, version: '1' }\nservers: [{ url: /api/v1 }]\npaths:\n  /device/confirmations/cancel:\n    post:\n      operationId: cancelConfirmation\n      responses: { '204': { description: ok } }\n",
+    );
+    const setup = () => {
+      const { model, table, cases } = load();
+      model.apiSpecs.push(notices);
+      model.commands.stopRun.onCancel = "cancelConfirmation";
+      table.screens.dashboard.elements["stop-confirm-cancel"].on.press.call = "cancelConfirmation";
+      return { model, table, cases };
+    };
+    try {
+      const ok = setup();
+      const out = run(ok.model, ok.table, ok.cases);
+      expect(messages(out)).toBe("");
+      const warnings = messages(out, "warnings");
+      expect(warnings).not.toContain("cancelConfirmation) changes the device but is not a command");
+      expect(warnings).toContain("commands.stopRun.onCancel: no acceptance case expects the cancel notice POST /api/v1/device/confirmations/cancel");
+      expect(renderDeviceMatrix(out)).toContain("required (cancel: `cancelConfirmation`)");
+
+      const missing = setup();
+      delete missing.table.screens.dashboard.elements["stop-confirm-cancel"].on.press.call;
+      expect(messages(run(missing.model, missing.table, null))).toContain("the device model says the cancel of stopRun is reported with cancelConfirmation; add call: cancelConfirmation");
+      const other = setup();
+      other.table.screens.dashboard.elements["stop-confirm-cancel"].on.press.call = "ackAlarms";
+      expect(messages(run(other.model, other.table, null))).toContain("calls ackAlarms, but the device model reports this cancel with cancelConfirmation");
+
+      const bad = setup().model;
+      bad.commands.pauseRun.onCancel = "cancelConfirmation";
+      bad.commands.startRun.onCancel = "startRun";
+      bad.commands.stopRun.onCancel = "ackAlarms";
+      const text = messages(run(bad, null, null));
+      expect(text).toContain("commands.pauseRun.onCancel: onCancel belongs to a command with `confirm: required`");
+      expect(text).toContain("commands.startRun.onCancel: the cancel notice cannot be the command itself");
+      expect(text).toContain("commands.stopRun.onCancel: ackAlarms is a device command; a cancel answer must not move the device");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   test("a case request is matched against the server base path, and its body and mocked statuses against the contract", () => {

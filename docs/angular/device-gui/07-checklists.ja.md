@@ -50,7 +50,7 @@
 - [ ] ⚙ `frontend-components.md` の `## UI Bindings` が I-10 の対応表を `bindingsFile:` で指している（表を写していない）。`git diff` で対応表が AI に変えられていない
 - [ ] 👁 各コマンドの `enabledWhen` が `allowedIn` と安全制約の意味どおり（形だけ `device.state` を読んでいない）
 - [ ] 👁 非常停止に `enabledWhen`・`confirm`・`transition: sending` が無い
-- [ ] 👁 確認必須のコマンドは、ダイアログの「実行」（`confirms`）からだけ送られ、「キャンセル」（`cancels`）は何も送らない
+- [ ] 👁 確認必須のコマンドは、ダイアログの「実行」（`confirms`）からだけ送られ、「キャンセル」（`cancels`）はコマンドを送らない（キャンセルを装置側に伝える仕様なら、装置モデルの `onCancel` の通知だけを送る）
 - [ ] 👁 非常停止以外の全コマンドに `!device.stale` と `state == 'ready'`（送信中でない）が入っている
 - [ ] 👁 エラー種別ごとの行き先と文言が、装置モデルのエラー表・Messages と一字一句同じ
 - [ ] 👁 ポーリングの周期と途絶の判定時間が `timing` と同じ
@@ -169,7 +169,10 @@
 | `... is the emergency command; it is never behind a confirmation` | 非常停止に確認が付いている | UI Bindings から `confirm` を外す |
 | `no element of screen dashboard has on.press.confirms: <要素>` | 確認ダイアログの「実行」が元の要素を指していない | UI Bindings のダイアログのボタン |
 | `... answers a confirmation, which is answered by pressing (on.press), not on change` | 確認の答え（`confirms` / `cancels`）が `press` 以外のイベントに付いている | UI Bindings のダイアログのボタン（`on.press` に移す） |
-| `the cancel answer of stop-button must not call an API operation` | 確認ダイアログの「キャンセル」が API を呼ぶ（押すと装置が動く） | UI Bindings の「キャンセル」から `call` を外す |
+| `the cancel answer of stop-button sends stopRun itself` | 確認ダイアログの「キャンセル」が、確認したコマンドそのものを送る | UI Bindings の「キャンセル」から `call` を外す |
+| `the cancel answer of stop-button calls X; a cancel sends nothing unless the device model names the notice` | 「キャンセル」が API を呼ぶが、装置モデルにキャンセルの通知が宣言されていない | 通知が仕様なら装置モデルのコマンドに `onCancel: X`（装置を動かさない操作）、仕様でなければ `call` を外す |
+| `the device model says the cancel of stopRun is reported with X; add call: X` / `... but the device model reports this cancel with X` | 装置モデルの `onCancel` と「キャンセル」の `call` が合わない | UI Bindings の「キャンセル」の `call` を `onCancel` に合わせる |
+| `onCancel belongs to a command with confirm: required` / `the cancel notice cannot be the command itself` / `X is a device command; a cancel answer must not move the device` | `onCancel` の宣言が誤り | 装置担当が装置モデルを直す |
 | `duplicate operationId "startRun" (also in ...)` | `apiSpecs` の 2 つの OpenAPI に同じ `operationId` がある（後の方で黙って上書きされていた） | API 担当がどちらかの名前を変える |
 | `no acceptance case verifies SAF-003` | 安全制約を確かめるケースが無い | テスト担当がケースを足す（AI は足さない） |
 | `cases.<ID>.expectedApi: "setpont" is not a property of the putSetpoint request body` | ケースの期待する送信本文に、OpenAPI の要求スキーマに無い項目がある | テスト担当がケースを直す（AI は直さない） |
