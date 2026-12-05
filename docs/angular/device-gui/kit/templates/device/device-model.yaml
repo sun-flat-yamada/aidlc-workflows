@@ -19,6 +19,7 @@ commands:                                         # キー = OpenAPI の operati
   <startRun>:
     allowedIn: [<idle>]                          # 許す装置状態。どれでもよければ any
     confirm: required                            # required | none
+    # onCancel: <cancelConfirmation>             # キャンセルをバックエンドに伝える仕様のときだけ。装置を動かさない通知の operationId
     safety: [SAF-001]
     requirements: [<FR-xxx-01>]
   <emergencyStop>:

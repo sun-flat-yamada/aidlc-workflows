@@ -162,7 +162,7 @@ export function generatePerspectives(input: GenerateInput): Perspective[] {
             when: ok ? { ok } : {},
           });
           if (confirm)
-            add({ ...base, id: `BT-${elId}-confirm-cancel`, statement: `${elId} を${verb}と確認ダイアログ ${confirm.dialog} が出て、${cancel ?? "キャンセル"} では ${rt} を送らない`, level: "both", safety: rulesOf(safety, "confirm"), expect: "not-sent", request: r, when: cancel ? { cancel } : {} });
+            add({ ...base, id: `BT-${elId}-confirm-cancel`, statement: `${elId} を${verb}と確認ダイアログ ${confirm.dialog} が出て、${cancel ?? "キャンセル"} では ${rt} を送らない${cmd?.onCancel ? `（キャンセルの通知 ${reqText(req(operations, cmd.onCancel), cmd.onCancel)} だけを送る）` : ""}`, level: "both", safety: rulesOf(safety, "confirm"), expect: "not-sent", request: r, when: cancel ? { cancel } : {} });
           if (cmd && cmd.allowedIn !== "any" && model) {
             for (const st of model.states.filter((x) => !(cmd.allowedIn as string[]).includes(x)))
               add({ ...base, id: `BT-${elId}-not-in-${st}`, statement: `装置状態が ${st} のとき ${elId} は押せず、${rt} を送らない`, level: "component", safety: ["allowedIn"], expect: "not-sent", request: r, when: { state: st } });
