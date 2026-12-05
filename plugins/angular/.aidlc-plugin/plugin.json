@@ -1,6 +1,6 @@
 {
   "name": "angular",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Angular front-end pack: Angular implementation rules, a UI Bindings table (element to operation to state) checked against the contract, mock-ups and templates, a change impact map, the build-lint-unit loop, human-written acceptance cases (spreadsheets, or test-first perspectives, conditions and items in Markdown, text, JSON or YAML) as the final gate, an OpenAPI draft check, a device-model check that traces device states, commands and safety rules to the screen and the acceptance cases, advisory gate sensors, and the local Angular CLI MCP server.",
   "author": {
     "name": "sun-flat-yamada"
@@ -41,6 +41,14 @@
       "angular-openapi-check": {
         "script": "tools/angular-openapi-check.ts",
         "description": "Check OpenAPI documents on their own and list the x-review marks a draft still carries"
+      },
+      "angular-boundary-check": {
+        "script": "tools/angular-boundary-check.ts",
+        "description": "Report Reuse files that changed and Append-only files that lost lines since a git ref (reads only)"
+      },
+      "angular-as-is-scan": {
+        "script": "tools/angular-as-is-scan.ts",
+        "description": "List routes, dialogs, unused components and direct HTTP calls, and check the P1 records name them"
       }
     }
   }

@@ -70,7 +70,7 @@
 実装ゲート:
 
 - [ ] ⚙ `ng build`・lint・`ng test`（カバレッジ 80/70/80/80）が緑。`angular-test-integrity` と `angular-ui-bindings`（Level 4）の指摘 0
-- [ ] ⚙ `git diff --stat` に Reuse のファイルが無い。Append-only のファイルは追加行だけ
+- [ ] ⚙ `aidlc angular-boundary-check --base <P7 を始める前のコミット>` がエラー 0（Reuse のファイルの変更が無い。Append-only のファイルは追加行だけ。依存の定義の変更は警告）
 - [ ] ⚙ 差分に `standalone:`・`inject(`・`signal(`・`@if (`・`input(`・`provideHttpClient` が無い
 - [ ] 👁 skill `device-gui-review`（別のコンテキスト）の重大・高の指摘が 0、または片付いた
 - [ ] 👁 下の「安全に関わるコードの読み方」を通した

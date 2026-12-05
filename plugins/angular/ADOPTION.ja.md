@@ -28,6 +28,8 @@ SDK のうち**それと役割が重なる実行基盤は取らず、Angular 固
 | （SDK には無いが追加）Angular CLI の MCP サーバー（`ng mcp`） | コマンド `aidlc angular-mcp`・reverse-engineering と code-generation の寄与・developer の knowledge・doctor | 後述「Angular CLI MCP サーバー」 |
 | 反復の上限（最大 N 回） | build-and-test の寄与（同じケースが 3 回直らなければ人に戻す） | ループを回す道具ではなく「止めて人に渡す」規律として取り込んだ |
 | （SDK には無いが追加。v0.6.0）装置制御 GUI の装置モデル（状態・コマンド・安全制約 `SAF-*`・エラー表・`timing`） | コマンド `aidlc angular-device-check`・functional-design の寄与・手順書 `docs/angular/device-gui/` | 装置の状態と安全制約を、OpenAPI・UI Bindings・受け入れケースまで機械でたどれるようにした。skills・依頼文・雛形はプラグインではなく手順書のキット（対象リポジトリへ `install.sh` で置く）にした |
+| （v0.8.0・Issue #18）受け入れの証跡を実行そのものから取る（Playwright の JSON レポート、各期待の注記 `aidlc-verified`）、失敗しようのない確かめ（握りつぶす `try-catch`・`.catch(`・`if (false)`・早い `return`・確かめの無いテスト）の検出、行内の `allow` 印で指摘を消さない | センサー `angular-acceptance-gate`・`angular-test-integrity`・build-and-test の寄与・キットの skill `device-gui-e2e` | SDK の AST 検査は TypeScript の構文木を使うが、プラグインは依存を持てないので、コメントと文字列を消した上での字句走査にした。ブラウザでのミューテーション検査は取り込まなかった（後述） |
+| （v0.8.0・Issue #19・#21）装置モデル検査の抜け穴（複数 `apiSpecs` の重複 `operationId`、`press` 以外の確認の答え・API を呼ぶ「キャンセル」、`servers` のベースパス、ケースの本文と状態コード）と、P1 の Angular の死角の検算（`aidlc angular-as-is-scan`） | `angular-device-check`・コマンド `aidlc angular-as-is-scan`・手順書 01 §4・03 P1・skill `device-gui-as-is` | 2 経路の検算（ep-diff / bnd-diff 相当）を、別リポジトリを起こさない標準の P1 でも使える読み取り専用のコマンドにした |
 | （SDK には無いが追加。v0.7.0）元データから OpenAPI のたたき台を作る（根拠 `x-draft-source`・人が決めること `x-review`） | コマンド `aidlc angular-openapi-check`・手順書のキットの skill `device-gui-openapi-draft` | たたき台が確定扱いされないよう、`x-review` が残っている間は OpenAPI の検査と装置モデルの検査をエラーにした |
 
 ## 取り込まなかったもの
@@ -35,9 +37,10 @@ SDK のうち**それと役割が重なる実行基盤は取らず、Angular 固
 | SDK の要素 | 理由 |
 |---|---|
 | Copilot CLI アダプター（`copilot -p` の起動・プロンプトファイル・使用量の取得） | AI-DLC は 7 つのハーネス（Claude Code・Kiro・Codex・Cursor・opencode・Copilot など）で同じ中核を動かす設計で、特定 CLI の起動は各ハーネスが持つ。Copilot 向けにはすでに `harness/copilot/` がある |
+| ブラウザでのミューテーション検査（DOM の文言・入力値・`disabled` などを変造して再実行し、生き残るテストを不合格にする） | 受け入れテストを実行して変造する仕組みはセンサー（ゲートで記録を読むだけ）の範囲を超え、テストランナーとブラウザを道具側が持つことになる。代わりに、期待ごとの実行時の注記（`aidlc-verified`）で「確かめずに通ったテスト」を見つけ、値を見ない弱い確かめ（`toBeVisible` だけ等）は skill `device-gui-e2e` の書き方と反証レビューで防ぐ（Issue #18） |
 | 独自オーケストレーター（準備 → 反復 i=1..N → 後処理を自動で回す `full-loop`） | AI-DLC ではエンジンが次の段を決め、conductor が作業を割り振り、人がゲートで判断する。自動で N 回回す別ループを足すと「進め方の持ち主」が二重になり（AGENTS.md の One owner per rule に反する）、人が舵を握る原則とも衝突する。上限と失敗の扱いだけを規律として取った |
 | git diff による境界ガードの自動リバート（違反ファイルを丸ごとベースラインに戻す） | 一度書いた作業をツールが黙って消す破壊的な動作で、AI-DLC の「ガードは次の一手を示して止めるだけ、人の作業や設定を勝手に変えない」に反する。追記可能なファイルでは正しい追記まで消える欠点も SDK 自身が書いている。代わりに計画の影響マップで宣言し、失敗分類 B で直させる |
-| `boundary-policy.yaml` という独立の設定ファイルとグロブ照合 | プロジェクトごとにパスが違い、AI-DLC には既にプロジェクト規約（`memory/project.md`）と計画承認がある。ゾーンは Code Generation の計画に書き、人が承認する形にした。機械照合が必要になったら、計画の表を読むセンサーとして足せる |
+| `boundary-policy.yaml` という独立の設定ファイル | プロジェクトごとにパスが違い、AI-DLC には既にプロジェクト規約（`memory/project.md`）と計画承認がある。ゾーンは Code Generation の計画に書き、人が承認する形にした。v0.8.0 で、その `project.md` と計画の表を読む読み取り専用の照合（`aidlc angular-boundary-check`）を足した（Issue #20） |
 | `ui-bindings.yaml` の JSON Schema（`write-schemas.ts`）と `exceljs` 依存 | 表は Markdown の中にあり、エディタ補完の対象ではない。AI-DLC の配布物は実行時に Bun 標準以外の依存を持たないので、Excel は依存なしで読む形で取り込んだ（上の表） |
 | `ui-bindings.yaml` を独立した成果物にすること | プラグインが per-Unit の段に足す成果物は、その段の全 Unit 種別（service・library を含む）で必須になる。UI のある Unit だけが作る既存の `frontend-components.md` の節にすれば、UI のない Unit を邪魔しない |
 | QCD ベンチマーク（人の開発との品質・コスト・納期比較、`human-qcd.json`） | 同じ要件を人でも開発した実験用の比較で、通常の開発では基準データが無い。AI 使用量の記録は AI-DLC 側に別の仕組み（usage ledger）がある |
