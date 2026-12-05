@@ -95,23 +95,16 @@ Angular CLI の MCP サーバー（`ng mcp`）は CLI 20.2 で入った機能で
 **道具用 Node で動く新しい CLI を版を固定して横で動かす「ブリッジ方式」**を使います。詳しい理由と使えるツールは
 [04. Angular 12 での書き方 §6](04-angular12.ja.md#angular-cli-mcp-on-angular-12) にまとめました。
 
-**この版の `aidlc angular-mcp` は Angular 12 では使えません。** このコマンドはプロジェクトの CLI で `ng mcp` を起動する設定だけを書けるため、
-プロジェクトの CLI が 20.2 未満なら何も書かずに `` `ng mcp` needs 20.2 or later. Nothing changed. `` と言って止まります（`--bridge` はこの版では受け付けません）。
-ブリッジの設定コマンドは、別の変更（`fork/custom-for-angular` で審査中）で入る予定です。入った版では、そのコマンドの説明（`aidlc angular-mcp --help`）に従ってください。
+**`aidlc angular-mcp --bridge` で設定します。** `--bridge` を付けないと、このコマンドはプロジェクトの CLI の `ng mcp` を使う設定だけを書くため、
+プロジェクトの CLI が 20.2 未満なら何も書かずに止まり、`--bridge` を案内します。手順・`--node`・`--cli` の詳細は [05. Angular CLI MCP サーバー §6](../05-angular-mcp.ja.md#bridge-setup) にあります。
 
-それまでは、ホストの MCP 設定に手で書きます（Claude Code の `.mcp.json` の例。`<NODE22_DIR>` は道具用 Node の `bin`、Windows では `node.exe` のあるフォルダ）。
-
-```json
-{
-  "mcpServers": {
-    "angular-cli": {
-      "command": "<NODE22_DIR>/npx",
-      "args": ["-y", "@angular/cli@22.3.0", "mcp", "--read-only", "--local-only"],
-      "env": { "NG_DISABLE_VERSION_CHECK": "true", "PATH": "<NODE22_DIR>:${PATH}" }
-    }
-  }
-}
+```bash
+aidlc angular-mcp --bridge --dry-run                 # 何が書かれるかだけを見る
+aidlc angular-mcp --bridge                           # PATH の node が道具用 Node（^22.22.3 || ^24.15.0 || >=26）のとき
+aidlc angular-mcp --bridge --node "<道具用 Node の node 実行ファイル>"   # 別の node を使うとき
 ```
+
+書かれる設定は、道具用 Node で版を固定した新しい CLI（`@angular/cli@22.3.0`）を `mcp --read-only --local-only` で起動し、`NG_DISABLE_VERSION_CHECK=true` を渡すものです。
 
 - `--read-only`（プロジェクトを変える道具を出さない）と `--local-only`（ネットワークを要る道具を出さない）を必ず付けます。ビルド・テスト・開発サーバーは MCP から動かさず、工程ごとに自分のコマンドで動かして出力を証跡にします。
 - `NG_DISABLE_VERSION_CHECK=true` が無いと、新しい CLI がワークスペースの Angular 12 の CLI に処理を渡して `"mcp" is invalid` で止まります。
