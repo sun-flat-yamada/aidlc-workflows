@@ -69,14 +69,22 @@ a changed spreadsheet shows up before the gate.
   forced clicks, no `skip` / `fixme` / `only`.
 - Keep expected values in the case data where the runner allows, rather than
   copying them into the test, so they cannot drift.
+- Assert every expected value unconditionally: never inside `if`, a loop, a
+  `try` whose `catch` swallows the failure, or after an early `return`. Right
+  after each one passes, add the annotation
+  `{ type: "aidlc-verified", description: "<case id>:<ui|css|api>:<index>" }`
+  (one small helper per kind does both), and run with Playwright's JSON
+  reporter so the gate reads the run, not a summary.
 
 ## Gate rule
 
 Pass only when the case file is unchanged since the start (hash before equals
 hash after), every case has at least one test and all its tests passed, no test
 is skipped, and no test names an unknown case. `skipped` never counts as
-`passed`. The `angular-acceptance-gate` sensor checks this from
-`angular-acceptance-results.json`.
+`passed`, and every expected value of a passing case was confirmed in the run
+(its `aidlc-verified` annotation is in the Playwright JSON report). The
+`angular-acceptance-gate` sensor checks this from
+`angular-acceptance-results.json` and the report it names.
 
 ## Fixing failures
 

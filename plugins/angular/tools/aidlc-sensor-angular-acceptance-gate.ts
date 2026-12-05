@@ -4,8 +4,13 @@
 // sibling angular-acceptance-results.json, which the plugin's Build and Test
 // contribution writes. The human-written acceptance cases are the final gate:
 // every case needs a passing test titled "[<case id>] ...", nothing skipped,
-// nothing unknown, and the case file unchanged during the run. Self-contained:
-// a plugin tool must not import a core tool.
+// nothing unknown, and the case file unchanged during the run. When the results
+// file names the run's Playwright JSON report (`report`), the test statuses come
+// from that report instead of the agent's own list, and each case's expected UI
+// texts, CSS values and API requests must each have left an `aidlc-verified`
+// annotation (`<case>:ui:<i>`, `:css:<i>`, `:api:<i>`) during the run: a test
+// that asserts nothing, or swallows a failed assertion, leaves none.
+// Self-contained: a plugin tool must not import a core tool.
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join } from "node:path";
@@ -37,6 +42,7 @@ interface TestRow {
 
 interface ResultsFile {
   source?: unknown;
+  report?: unknown;
   cases?: unknown;
   tests?: unknown;
   min_pass_rate?: unknown;
@@ -122,7 +128,71 @@ export function evaluate(parsed: ResultsFile): Result {
 interface CaseFile {
   sources?: { file?: unknown; sha256?: unknown }[];
   casesSha256?: unknown;
-  cases?: { id?: unknown; uiRefs?: unknown }[];
+  cases?: { id?: unknown; uiRefs?: unknown; expectedUi?: unknown; expectedCss?: unknown; expectedApi?: unknown }[];
+}
+
+export const VERIFIED_ANNOTATION = "aidlc-verified";
+
+export interface ReportTest {
+  title: string;
+  status: string;
+  verified: Set<string>;
+}
+
+type Json = Record<string, unknown>;
+const isJson = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
+const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+
+/** The tests of a Playwright JSON report (`--reporter=json`), with the status of their last attempt and their verified annotations. */
+export function readPlaywrightReport(report: unknown): ReportTest[] | null {
+  if (!isJson(report) || !Array.isArray(report.suites)) return null;
+  const out: ReportTest[] = [];
+  const walk = (suite: unknown) => {
+    if (!isJson(suite)) return;
+    for (const spec of list(suite.specs)) {
+      if (!isJson(spec) || typeof spec.title !== "string") continue;
+      for (const t of list(spec.tests)) {
+        if (!isJson(t)) continue;
+        const results = list(t.results).filter(isJson);
+        const last = results[results.length - 1];
+        let status = typeof last?.status === "string" ? last.status : "unknown";
+        if (t.status === "skipped") status = "skipped";
+        else if (t.status === "flaky") status = "flaky";
+        else if (status === "passed" && t.expectedStatus !== undefined && t.expectedStatus !== "passed") status = `expected to ${String(t.expectedStatus)}`;
+        const verified = new Set<string>();
+        for (const a of [...list(t.annotations), ...list(last?.annotations)])
+          if (isJson(a) && a.type === VERIFIED_ANNOTATION && typeof a.description === "string") verified.add(a.description.trim());
+        out.push({ title: spec.title, status, verified });
+      }
+    }
+    for (const child of list(suite.suites)) walk(child);
+  };
+  for (const suite of report.suites) walk(suite);
+  return out;
+}
+
+/** Each case's expected values that no passing test confirmed at run time. */
+export function checkVerified(file: CaseFile, tests: ReportTest[]): Finding[] {
+  const findings: Finding[] = [];
+  for (const c of Array.isArray(file.cases) ? file.cases : []) {
+    if (typeof c?.id !== "string") continue;
+    const id = c.id;
+    const own = tests.filter((t) => CASE_TITLE.exec(t.title)?.[1].trim() === id);
+    if (own.length === 0 || !own.every((t) => t.status === "passed")) continue; // already a finding
+    const seen = new Set(own.flatMap((t) => [...t.verified]));
+    const missing: string[] = [];
+    for (const [kind, values] of [["ui", c.expectedUi], ["css", c.expectedCss], ["api", c.expectedApi]] as const)
+      list(values).forEach((_, i) => {
+        if (!seen.has(`${id}:${kind}:${i}`)) missing.push(`${kind}:${i}`);
+      });
+    if (missing.length) {
+      findings.push({
+        case: id,
+        message: `the test passed, but these expected values were never confirmed during the run (no ${VERIFIED_ANNOTATION} annotation): ${missing.join(", ")}; assert each one unconditionally, then annotate it`,
+      });
+    }
+  }
+  return findings;
 }
 
 const sha = (data: Buffer | string) => createHash("sha256").update(data).digest("hex");
@@ -180,9 +250,33 @@ export function main(argv: string[]): void {
     process.stdout.write(`${JSON.stringify(result([{ message: `${RESULTS_FILE} is not valid JSON: ${message}` }]))}\n`);
     return;
   }
+  // The run's own report, when named, replaces the agent's list of tests.
+  const extra: Finding[] = [];
+  let reportTests: ReportTest[] | null = null;
+  const projectDir = process.env.AIDLC_PROJECT_DIR ?? process.cwd();
+  if (typeof parsed?.report === "string" && parsed.report.trim()) {
+    const candidates = isAbsolute(parsed.report) ? [parsed.report] : [join(dirname(resultsPath), parsed.report), join(projectDir, parsed.report)];
+    const at = candidates.find((p) => existsSync(p));
+    if (!at) extra.push({ message: `the report ${parsed.report} named in ${RESULTS_FILE} is missing` });
+    else {
+      try {
+        reportTests = readPlaywrightReport(JSON.parse(readFileSync(at, "utf-8")));
+        if (!reportTests) extra.push({ message: `${parsed.report} is not a Playwright JSON report (no suites)` });
+      } catch (err) {
+        extra.push({ message: `${parsed.report} is not valid JSON: ${err instanceof Error ? err.message : String(err)}` });
+      }
+    }
+  } else if (parsed?.source !== "none") {
+    extra.push({
+      message: `the test statuses come only from ${RESULTS_FILE}, which the agent writes; run the E2E tests with Playwright's JSON reporter and set "report" to its output, so the gate reads the run itself`,
+    });
+  }
+  if (reportTests) parsed = { ...parsed, tests: reportTests.map((t) => ({ title: t.title, status: t.status })) };
   const casesPath = join(dirname(flags.outputPath), CASES_FILE);
   if (!existsSync(casesPath)) {
-    process.stdout.write(`${JSON.stringify(evaluate(parsed ?? {}))}\n`);
+    const verdict = evaluate(parsed ?? {});
+    const findings = [...extra, ...verdict.findings];
+    process.stdout.write(`${JSON.stringify(result(findings, verdict.cases, verdict.passed))}\n`);
     return;
   }
   let caseFile: CaseFile;
@@ -193,12 +287,11 @@ export function main(argv: string[]): void {
     process.stdout.write(`${JSON.stringify(result([{ message: `${CASES_FILE} is not valid JSON: ${message}` }]))}\n`);
     return;
   }
-  const projectDir = process.env.AIDLC_PROJECT_DIR ?? process.cwd();
   const record = recordOf(flags.outputPath);
   const tables = record ? allRecordUiIds(record) : { ids: new Set<string>(), tables: 0 };
   const checked = checkCaseFile(caseFile ?? {}, projectDir, tables.tables > 0 ? tables.ids : null);
   const verdict = evaluate({ ...(parsed ?? {}), cases: checked.ids, source: parsed?.source ?? CASES_FILE });
-  const findings = [...checked.findings, ...verdict.findings];
+  const findings = [...extra, ...checked.findings, ...verdict.findings, ...(reportTests ? checkVerified(caseFile ?? {}, reportTests) : [])];
   process.stdout.write(`${JSON.stringify(result(findings, verdict.cases, verdict.passed))}\n`);
 }
 

@@ -20,6 +20,7 @@ acceptance/
 ├── playwright.config.ts webServer はアプリ用 Node で ng serve（APP_NODE）
 ├── cases.ts             <record>/construction/build-and-test/angular-acceptance-cases.json を読む
 ├── device-mock.ts       ケースの mockApi を page.route で返し、要求を記録する
+├── expect-case.ts       期待を確かめ、確かめた後に注記を付ける補助関数（下の「期待の確かめ方」）
 └── <screen>.spec.ts
 ```
 
@@ -33,13 +34,57 @@ acceptance/
 4. **手順**: `@<ui-id>` を `page.locator('[data-ui-id="<ui-id>"]')` に。繰り返し要素は `.first()`。手順の無いケースは UI Bindings から手順を起こし、テストのコメントに「UI Bindings から起こした」と書く。
 5. **期待**: `@x に「文言」` → `toHaveText`（一致の仕方はケースどおり）、`が無効` → `toBeDisabled`、`が有効` → `toBeEnabled`、`が表示されない` → `toBeHidden`、期待 CSS → `toHaveCSS`、期待 API → 記録に同じメソッド・パスがあり本文がケースの部分を含む、`は送信されない` → 記録に無い。
 6. **時間**: 通信途絶などは `page.clock.install()` と `page.clock.runFor(3_500)` で進める。`waitForTimeout` を使わない。
+7. **確かめた証跡**: 期待は下の補助関数で確かめる。確かめが通った直後に注記 `aidlc-verified`（`<ケース ID>:ui:<i>`・`:css:<i>`・`:api:<i>`）が付き、
+   ゲート（`angular-acceptance-gate`）が Playwright の JSON レポートで全期待の注記がそろっているかを突き合わせる。
+   補助関数は `if`・ループ・握りつぶす `try-catch`・早い `return` の中で呼ばない（`angular-test-integrity` が見つける）。
+
+## 期待の確かめ方（`expect-case.ts`）
+
+```ts
+import { expect, type Locator, test } from '@playwright/test';
+import type { AcceptanceCase, RequestLog } from './cases';
+
+const verified = (c: AcceptanceCase, kind: 'ui' | 'css' | 'api', i: number) =>
+  test.info().annotations.push({ type: 'aidlc-verified', description: `${c.id}:${kind}:${i}` });
+
+/** expectedUi[i] を確かめる。確かめ方（toHaveText / toBeDisabled …）は呼ぶ側が渡す */
+export async function expectUi(c: AcceptanceCase, i: number, check: () => Promise<void>): Promise<void> {
+  await check();            // 失敗すればここで例外になり、注記は付かない
+  verified(c, 'ui', i);
+}
+
+export async function expectCss(c: AcceptanceCase, i: number, target: Locator): Promise<void> {
+  const e = c.expectedCss[i];
+  await expect(target).toHaveCSS(e.property, e.value);
+  verified(c, 'css', i);
+}
+
+/** expectedApi[i]（「送信されない」を含む）を、記録した要求で確かめる */
+export async function expectApi(c: AcceptanceCase, i: number, log: RequestLog): Promise<void> {
+  await log.assertExpected(c.expectedApi[i]);
+  verified(c, 'api', i);
+}
+```
+
+```ts
+test('[ST-DASH-011] 確認ダイアログの「実行」で運転開始を送る', async ({ page }) => {
+  const c = caseOf('ST-DASH-011');
+  const log = await mockDevice(page, c);
+  // …手順…
+  await expectUi(c, 0, () => expect(page.locator('[data-ui-id="device-state-badge"]')).toHaveText(text(c, 0)));
+  await expectApi(c, 0, log);
+});
+```
 
 ## 実行
 
 ```bash
 cd acceptance
-APP_NODE="<アプリ用 Node の node 実行ファイル>" npx playwright test      # 道具用 Node で
+APP_NODE="<アプリ用 Node の node 実行ファイル>" PLAYWRIGHT_JSON_OUTPUT_NAME=playwright-report.json \
+  npx playwright test --reporter=list,json      # 道具用 Node で
 ```
+
+`angular-acceptance-results.json` の `report` に、この JSON レポートのパスを書く。ゲートはテストの合否と注記を自己申告の `tests` ではなくこのレポートから読む。
 
 P6 では画面がまだ無いので**全件失敗するのが正しい**。失敗の理由が「要素が無い」であることを確かめる（テスト自身の誤りで落ちていないか）。
 

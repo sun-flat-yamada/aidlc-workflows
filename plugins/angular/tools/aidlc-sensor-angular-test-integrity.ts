@@ -2,8 +2,12 @@
 //
 // Fires at the gate. Acts once per gate on the stage's summary deliverable and
 // scans the project's spec files for lines that switch a test off or force it to
-// pass. Self-contained: a plugin tool ships in its own delta and must not import
-// a core tool.
+// pass, and for assertions that cannot fail: one inside a try whose catch does
+// not rethrow, one followed by .catch(, code behind if (false), a return before
+// the assertions, and a test with no assertion at all. The structure is read by
+// a small scanner over the source with comments and strings blanked, not a
+// TypeScript parser: the plugin carries no dependency. Self-contained: a plugin
+// tool ships in its own delta and must not import a core tool.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, join, relative } from "node:path";
 
@@ -84,9 +88,118 @@ function collectSpecFiles(root: string, out: string[]): void {
   }
 }
 
+// The marker the agent can write no longer silences a finding: the line is still
+// reported, and the person decides at the gate whether to keep it.
+const allowNote = (line: string) => (line.includes(ALLOW_MARKER) ? ` (marked "${ALLOW_MARKER}": a marker does not clear it; the person decides at the gate)` : "");
+
+/** The source with comments and string contents blanked, newlines kept, so braces and keywords can be counted. */
+export function blankNonCode(text: string): string {
+  let out = "";
+  let i = 0;
+  const blank = (s: string) => s.replace(/[^\n]/g, " ");
+  while (i < text.length) {
+    const c = text[i];
+    const next = text[i + 1];
+    if (c === "/" && next === "/") {
+      const end = text.indexOf("\n", i);
+      const stop = end < 0 ? text.length : end;
+      out += blank(text.slice(i, stop));
+      i = stop;
+    } else if (c === "/" && next === "*") {
+      const end = text.indexOf("*/", i + 2);
+      const stop = end < 0 ? text.length : end + 2;
+      out += blank(text.slice(i, stop));
+      i = stop;
+    } else if (c === '"' || c === "'" || c === "`") {
+      let j = i + 1;
+      while (j < text.length && text[j] !== c) {
+        if (text[j] === "\\") j++;
+        else if (c !== "`" && text[j] === "\n") break;
+        j++;
+      }
+      out += c + blank(text.slice(i + 1, j)) + (j < text.length ? c : "");
+      i = j + 1;
+    } else {
+      out += c;
+      i++;
+    }
+  }
+  return out;
+}
+
+/** Index of the brace that closes the one at `open`, or -1. */
+function closing(code: string, open: number): number {
+  let depth = 0;
+  for (let i = open; i < code.length; i++) {
+    if (code[i] === "{") depth++;
+    else if (code[i] === "}" && --depth === 0) return i;
+  }
+  return -1;
+}
+
+const ASSERTION = /\b(?:expect|assert|verify|should)\w*\s*[.(]/i;
+const lineAt = (code: string, index: number) => code.slice(0, index).split("\n").length;
+
+/** Assertions that cannot fail, found in the blanked source. */
+export function structuralFindings(text: string): { line: number; message: string }[] {
+  const code = blankNonCode(text);
+  const out: { line: number; message: string }[] = [];
+  // try { expect } catch { no throw }: the failure is swallowed.
+  for (const m of code.matchAll(/\btry\s*\{/g)) {
+    const open = (m.index ?? 0) + m[0].length - 1;
+    const end = closing(code, open);
+    if (end < 0) continue;
+    const after = /^\s*catch\s*(?:\([^)]*\))?\s*\{/.exec(code.slice(end + 1));
+    if (!after) continue;
+    const catchOpen = end + 1 + after[0].length - 1;
+    const catchEnd = closing(code, catchOpen);
+    const handler = code.slice(catchOpen, catchEnd < 0 ? code.length : catchEnd);
+    if (ASSERTION.test(code.slice(open, end)) && !/\bthrow\b/.test(handler)) {
+      out.push({ line: lineAt(code, m.index ?? 0), message: "assertion inside a try whose catch does not rethrow: its failure is swallowed" });
+    }
+  }
+  // expect(...)....catch(: the rejected assertion is handled away.
+  for (const statement of code.matchAll(/[^;{}]+/g)) {
+    const s = statement[0];
+    if (/\bexpect\w*\s*\(/.test(s) && /\.\s*catch\s*\(/.test(s)) out.push({ line: lineAt(code, (statement.index ?? 0) + s.search(/\S/)), message: "assertion followed by .catch(: its failure is swallowed" });
+  }
+  // if (false) / if (0): the guarded code never runs.
+  for (const m of code.matchAll(/\bif\s*\(\s*(?:false|0|null|undefined|!\s*true|!\s*1)\s*\)/g)) {
+    out.push({ line: lineAt(code, m.index ?? 0), message: `code behind ${m[0].replace(/\s+/g, " ")} never runs` });
+  }
+  // Each test body: no assertion at all, or a return before the assertions.
+  for (const m of code.matchAll(/\b(?:it|test)\s*\(/g)) {
+    const start = m.index ?? 0;
+    if (start > 0 && /[.\w$]/.test(code[start - 1])) continue; // test.describe(, foo.it(
+    const arrow = /^[^;]*?(?:=>|function\s*\w*\s*\([^)]*\))\s*\{/.exec(code.slice(start + m[0].length));
+    if (!arrow) continue;
+    const open = start + m[0].length + arrow[0].length - 1;
+    const end = closing(code, open);
+    if (end < 0) continue;
+    const body = code.slice(open + 1, end);
+    if (!ASSERTION.test(body)) {
+      out.push({ line: lineAt(code, start), message: "test with no assertion: it passes whatever the screen does" });
+      continue;
+    }
+    for (const r of body.matchAll(/\breturn\b/g)) {
+      const at = r.index ?? 0;
+      const before = body.slice(0, at);
+      const depth = (before.match(/\{/g) ?? []).length - (before.match(/\}/g) ?? []).length;
+      // `return expect(...)` returns the assertion itself; only assertions after the return statement are cut off.
+      const rest = body.slice(at).replace(/^[^;\n]*[;\n]?/, "");
+      if (depth === 0 && ASSERTION.test(rest)) {
+        out.push({ line: lineAt(code, open + 1 + at), message: "return before the assertions: the ones after it never run" });
+        break;
+      }
+    }
+  }
+  return out.sort((a, b) => a.line - b.line);
+}
+
 export function scanProject(projectDir: string): Result {
   const files: string[] = [];
   collectSpecFiles(projectDir, files);
+  const rel = (file: string) => relative(projectDir, file).split("\\").join("/");
   const findings: Finding[] = [];
   for (const file of files) {
     let text: string;
@@ -97,15 +210,13 @@ export function scanProject(projectDir: string): Result {
     }
     const lines = text.split(/\r?\n/);
     lines.forEach((line, index) => {
-      if (line.includes(ALLOW_MARKER)) return;
       const trimmed = line.trimStart();
       if (trimmed.startsWith("//") || trimmed.startsWith("*")) return;
       for (const rule of RULES) {
-        if (rule.pattern.test(line)) {
-          findings.push({ file: relative(projectDir, file).split("\\").join("/"), line: index + 1, message: rule.message });
-        }
+        if (rule.pattern.test(line)) findings.push({ file: rel(file), line: index + 1, message: rule.message + allowNote(line) });
       }
     });
+    for (const f of structuralFindings(text)) findings.push({ file: rel(file), line: f.line, message: f.message + allowNote(lines[f.line - 1] ?? "") });
   }
   return { pass: findings.length === 0, findings_count: findings.length, scanned_files: files.length, findings };
 }

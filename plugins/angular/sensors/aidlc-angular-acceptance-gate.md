@@ -42,5 +42,25 @@ source file, so an edited case or a changed workbook is reported without
 trusting what the agent wrote. Each case's `@ui-id` must then name an element
 of a Unit's `## UI Bindings` table (when any Unit has one).
 
+**The run itself, not the agent's account of it.** The results file is written
+by the agent. When it names the run's Playwright JSON report
+(`"report": "<path>"`, relative to the results file or the project; written by
+`npx playwright test --reporter=json`), the sensor reads each test's status
+from that report (the last attempt; a flaky or expected-to-fail test is not a
+pass) and ignores the `tests` list. With the converted case file beside it, it
+also checks that every expected value of each passing case was confirmed during
+the run: the E2E helpers add a Playwright annotation of type `aidlc-verified`
+with the description `<case id>:ui:<i>`, `<case id>:css:<i>` or
+`<case id>:api:<i>` right after the assertion for `expectedUi[i]`,
+`expectedCss[i]` or `expectedApi[i]` passes. A test that asserts nothing, or
+catches a failed assertion, leaves the annotation out and is reported. Without
+`report`, the sensor says the statuses are self-reported (a runner other than
+Playwright keeps that finding; the person weighs it at the gate).
+
+**Blocking.** The sensor is advisory by default. A team that wants the gate to
+stop on it (for a GUI that drives a device) sets `default_severity: blocking`
+in this manifest of its plugin copy and repackages; the person can still
+override at the gate, and the override is recorded.
+
 When the team supplied no acceptance cases, the file says
 `"source": "none"` with an empty `cases` list and the sensor passes.

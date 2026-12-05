@@ -54,6 +54,12 @@ criteria and the final gate of this stage. Do not rewrite them.
    `expectedApi`, `mockApi`), read from the JSON at test time where the runner
    allows rather than copied into the test, translated to web-first
    assertions (`toHaveText`, `toBeDisabled`, `toBeVisible`, `toHaveCSS`, ...).
+   Each expectation is asserted unconditionally (not inside `if`, a loop, a
+   `try` that swallows the failure, or after an early `return`), and right after
+   it passes, the test adds a Playwright annotation
+   `{ type: "aidlc-verified", description: "<case id>:ui:<i>" }` (`css` for
+   `expectedCss[i]`, `api` for `expectedApi[i]`), so the gate can see that every
+   expected value was confirmed in the run.
    Never `test.skip`, `test.fixme`, `test.only`, fixed sleeps or forced clicks.
    A case that cannot be automated as written still gets the closest faithful
    assertion and a comment saying why; an expectation is never weakened or
@@ -85,9 +91,15 @@ Then write `angular-acceptance-results.json` beside this stage's other outputs
 (`<record>/construction/build-and-test/`). It is a sensor side-input, not a
 deliverable:
 
+Run the Playwright tests with the JSON reporter as well
+(`--reporter=list,json` with `PLAYWRIGHT_JSON_OUTPUT_NAME=<file>`) and name that
+file in `report`: the gate reads the statuses and the `aidlc-verified`
+annotations from it, not from `tests`.
+
 ```json
 {
   "source": "<case file path, or none>",
+  "report": "<path to the Playwright JSON report>",
   "cases": ["ST-001", "ST-002"],
   "tests": [{ "title": "[ST-001] ...", "status": "passed" }],
   "min_pass_rate": 1.0,
@@ -97,7 +109,7 @@ deliverable:
 ```
 
 `status` is `passed`, `failed`, `skipped` or `timedOut`, as the runner reports
-it. With `angular-acceptance-cases.json` beside it, `cases` and the two hashes
+it; with `report`, `tests` may be left out. With `angular-acceptance-cases.json` beside it, `cases` and the two hashes
 may be left out: the gate check takes the case ids from that file and
 recomputes its hashes. With no team cases, write `"source": "none"` and an
 empty `cases` list.
@@ -107,8 +119,11 @@ empty `cases` list.
 The angular plugin adds two advisory gate checks here, both on
 `build-and-test-summary.md`: `angular-acceptance-gate` reads
 `angular-acceptance-results.json` (every case has a passing, non-skipped test;
-no unknown case ids; with `angular-acceptance-cases.json`, the converted cases
-and their source files unchanged, recomputed by the check itself, and every
-`@ui-id` of a case present in a Unit's UI Bindings table) and `angular-test-integrity` scans
-the project's spec files for tests switched off or forced. Their findings come
+no unknown case ids; statuses read from the Playwright JSON report named in
+`report`; with `angular-acceptance-cases.json`, the converted cases
+and their source files unchanged, recomputed by the check itself, every
+`@ui-id` of a case present in a Unit's UI Bindings table, and every expected
+value of a passing case confirmed by an `aidlc-verified` annotation) and `angular-test-integrity` scans
+the project's spec files for tests switched off or forced and for assertions
+that cannot fail. Their findings come
 back before the gate; fix the code or the test, never the case.
