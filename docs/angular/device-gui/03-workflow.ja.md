@@ -277,10 +277,10 @@ code-generation の計画では、skill device-gui-angular12-impl に従って�
 | 8-1 | 🤖 | P6 の E2E を実行する（依頼文 `P8-acceptance.md`）。アプリはアプリ用 Node の `ng serve`、E2E は道具用 Node |
 | 8-2 | 🤖 | 失敗を分類（B 境界 / D デザイン / A API / R 流用 / T テスト / E 環境）して、その場所だけを最小に直す。**期待値は変えない** |
 | 8-3 | 🤖 | 同じケースが 3 ラウンド直らなければ止め、分類付きで人に出す |
-| 8-4 | 🤖 | `angular-acceptance-results.json` を書き、ゲートのセンサーを通す |
+| 8-4 | 🤖 | `angular-acceptance-results.json` を書き（`report` に Playwright の JSON レポート）、ゲートのセンサーを通す |
 | 8-5 | 👤 | 結果と、3 ラウンドで止まった失敗を判断する（仕様の曖昧さなら P2 へ、環境なら環境を直す） |
 
-**ゲート**: ⚙ `angular-acceptance-gate`（全ケースに合格テスト、skip 0、未知の ID 0、ケースのハッシュ不変、`@ui-id` が UI Bindings にある）と `angular-test-integrity` の指摘 0。
+**ゲート**: ⚙ `angular-acceptance-gate`（実行の JSON レポートで全ケースに合格テスト、skip 0、未知の ID 0、ケースのハッシュ不変、`@ui-id` が UI Bindings にある、全期待に `aidlc-verified` の注記）と `angular-test-integrity` の指摘 0。
 ⚙ `aidlc angular-device-check <model> --record <record> --matrix safety-matrix.md` がエラー 0。👁 `safety-matrix.md` の全 `SAF-*` に passed のケースがある。
 
 ---

@@ -87,6 +87,19 @@ function zip(entries: Record<string, string>): Buffer {
   return Buffer.concat([...locals, cd, eocd]);
 }
 
+/**
+ * A Playwright JSON report (`--reporter=json`) in which each case's test passed and
+ * annotated every expected value it confirmed; `drop` leaves annotations out.
+ */
+function playwrightReport(cases: { id: string; expectedUi?: unknown[]; expectedCss?: unknown[]; expectedApi?: unknown[] }[], drop: string[] = []) {
+  const specs = cases.map((c) => {
+    const keys = (["ui", "css", "api"] as const).flatMap((k) => ((k === "ui" ? c.expectedUi : k === "css" ? c.expectedCss : c.expectedApi) ?? []).map((_, i) => `${c.id}:${k}:${i}`));
+    const annotations = keys.filter((k) => !drop.includes(k)).map((description) => ({ type: "aidlc-verified", description }));
+    return { title: `[${c.id}] t`, tests: [{ status: "expected", expectedStatus: "passed", annotations: [], results: [{ status: "passed", annotations }] }] };
+  });
+  return { config: {}, suites: [{ title: "e2e/a.spec.ts", specs: [], suites: [{ title: "screen", specs, suites: [] }] }] };
+}
+
 const SAMPLE_XLSX = () =>
   zip({
     "xl/workbook.xml":
@@ -180,22 +193,78 @@ describe("angular-test-integrity finds weakened tests", () => {
       ].join("\n"),
     );
     writeFileSync(join(tmp, "node_modules", "lib", "dep.spec.ts"), "it.skip('vendored', () => {});\n");
+    // Assertions that cannot fail, from the issue's counter-examples; strings and comments that look like code do not count.
+    writeFileSync(
+      join(tmp, "e2e", "weak.spec.ts"),
+      [
+        "test('[ST-DASH-004] start', async ({ page }) => {",
+        "  await page.goto('/dashboard');",
+        "  try {",
+        "    await expect(page.locator('[data-ui-id=\"run-state-badge\"]')).toHaveText('運転中');",
+        "  } catch {",
+        "    // swallowed",
+        "  }",
+        "});",
+        "test('[ST-DASH-005] caught', async ({ page }) => {",
+        "  await expect(page.locator('x')).toBeVisible().catch(() => undefined);",
+        "});",
+        "test('[ST-DASH-006] never', async ({ page }) => {",
+        "  if (false) {",
+        "    await expect(page.locator('x')).toHaveText('a');",
+        "  }",
+        "});",
+        "test('[ST-DASH-007] early', async ({ page }) => {",
+        "  await page.goto('/');",
+        "  return;",
+        "  await expect(page.locator('x')).toHaveText('a');",
+        "});",
+        "test('[ST-DASH-008] nothing', async ({ page }) => {",
+        "  await page.goto('/dashboard'); // expect( in a comment",
+        "  const s = 'expect(1)';",
+        "});",
+        "test('[ST-DASH-009] fine', async ({ page }) => {",
+        "  try {",
+        "    await expect(page.locator('x')).toHaveText('a');",
+        "  } catch (e) {",
+        "    await page.screenshot({ path: 'fail.png' });",
+        "    throw e;",
+        "  }",
+        "  const items = [1].map((n) => { return n; });",
+        "  return expect(page.locator('y')).toBeHidden();",
+        "});",
+        "it('fine too', fakeAsync(() => { expect(1).toBe(1); }));",
+      ].join("\n"),
+    );
   });
 
   afterAll(() => {
     if (tmp) rmSync(tmp, { recursive: true, force: true });
   });
 
-  test("reports each weakening line and skips vendored, commented and allowed lines", () => {
+  test("reports each weakening line and skips vendored and commented lines; an allow marker does not clear one", () => {
     const result = scanProject(tmp);
-    expect(result.scanned_files).toBe(2);
+    expect(result.scanned_files).toBe(3);
     expect(result.pass).toBe(false);
-    expect(result.findings.map((f) => `${f.file}:${f.line}`).sort()).toEqual([
+    const own = result.findings.filter((f) => !f.file.endsWith("weak.spec.ts"));
+    expect(own.map((f) => `${f.file}:${f.line}`).sort()).toEqual([
       "e2e/net.spec.ts:1",
       "e2e/net.spec.ts:2",
       "e2e/net.spec.ts:3",
       "src/app/page.spec.ts:3",
       "src/app/page.spec.ts:4",
+      "src/app/page.spec.ts:6",
+    ]);
+    expect(own.find((f) => f.line === 6)?.message).toContain("a marker does not clear it; the person decides at the gate");
+  });
+
+  test("reports assertions that cannot fail: swallowed, caught, unreachable, cut off by a return, or absent", () => {
+    const weak = scanProject(tmp).findings.filter((f) => f.file === "e2e/weak.spec.ts").map((f) => `${f.line}: ${f.message}`);
+    expect(weak).toEqual([
+      "3: assertion inside a try whose catch does not rethrow: its failure is swallowed",
+      "10: assertion followed by .catch(: its failure is swallowed",
+      "13: code behind if (false) never runs",
+      "19: return before the assertions: the ones after it never run",
+      "22: test with no assertion: it passes whatever the screen does",
     ]);
   });
 });
@@ -265,7 +334,21 @@ describe("angular-acceptance-gate judges the human-written cases", () => {
         join(dir, "angular-acceptance-results.json"),
         JSON.stringify({ source: "x", cases: ["ST-1"], tests: [{ title: "[ST-1] ok", status: "passed" }] }),
       );
+      // The agent's own list is not the run: without the runner's report the gate says so.
+      expect(run().stdout).toContain("the test statuses come only from angular-acceptance-results.json");
+      const report = playwrightReport([{ id: "ST-1" }]);
+      writeFileSync(join(dir, "report.json"), JSON.stringify(report));
+      writeFileSync(join(dir, "angular-acceptance-results.json"), JSON.stringify({ source: "x", cases: ["ST-1"], report: "report.json", tests: [] }));
       expect(run().stdout).toContain('"pass":true');
+      // The report wins over what the agent wrote.
+      report.suites[0].suites[0].specs[0].tests[0].results[0].status = "failed";
+      report.suites[0].suites[0].specs[0].tests[0].status = "unexpected";
+      writeFileSync(join(dir, "report.json"), JSON.stringify(report));
+      writeFileSync(
+        join(dir, "angular-acceptance-results.json"),
+        JSON.stringify({ source: "x", cases: ["ST-1"], report: "report.json", tests: [{ title: "[ST-1] ok", status: "passed" }] }),
+      );
+      expect(run().stdout).toContain("not every test for this case passed (failed)");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -681,15 +764,21 @@ describe("angular-cases reads xlsx, CSV and Markdown alike", () => {
 
       const summary = join(out, "build-and-test-summary.md");
       writeFileSync(summary, "# summary\n");
-      writeFileSync(
-        join(out, "angular-acceptance-results.json"),
-        JSON.stringify({ tests: [{ title: "[ST-1] a", status: "passed" }, { title: "[ST-2] b", status: "passed" }] }),
-      );
+      writeFileSync(join(out, "report.json"), JSON.stringify(playwrightReport(file.cases)));
+      writeFileSync(join(out, "angular-acceptance-results.json"), JSON.stringify({ report: "report.json", tests: [] }));
       const gate = () =>
         JSON.parse(
           spawnSync(process.execPath, [join(PLUGIN_ROOT, "tools", "aidlc-sensor-angular-acceptance-gate.ts"), "--output-path", summary], opts).stdout,
         );
       expect(gate()).toMatchObject({ pass: true, cases: 2, passed: 2 });
+
+      // A passing test that never confirmed an expected value (asserted nothing, or swallowed the failure).
+      expect(file.cases[0].expectedUi.length).toBeGreaterThan(0);
+      writeFileSync(join(out, "report.json"), JSON.stringify(playwrightReport(file.cases, ["ST-1:ui:0"])));
+      const unverified = gate();
+      expect(unverified.pass).toBe(false);
+      expect(JSON.stringify(unverified.findings)).toContain("never confirmed during the run (no aidlc-verified annotation): ui:0");
+      writeFileSync(join(out, "report.json"), JSON.stringify(playwrightReport(file.cases)));
 
       // A UI Bindings table that lacks one of the cases' ui-ids.
       const fd = join(project, "intents", "i1", "construction", "u1", "functional-design");
@@ -876,8 +965,8 @@ describe("angular-cases reads test-first perspectives, conditions and items in a
 
       const summary = join(out, "build-and-test-summary.md");
       writeFileSync(summary, "# summary\n");
-      const tests = ["ST-001", "ST-010", "MD-001", "MD-010"].map((id) => ({ title: `[${id}] t`, status: "passed" }));
-      writeFileSync(join(out, "angular-acceptance-results.json"), JSON.stringify({ tests }));
+      writeFileSync(join(out, "pw.json"), JSON.stringify(playwrightReport(file.cases)));
+      writeFileSync(join(out, "angular-acceptance-results.json"), JSON.stringify({ report: "pw.json" }));
       const gate = spawnSync(process.execPath, [join(PLUGIN_ROOT, "tools", "aidlc-sensor-angular-acceptance-gate.ts"), "--output-path", summary], opts);
       expect(JSON.parse(gate.stdout)).toMatchObject({ pass: true, cases: 4, passed: 4 });
 

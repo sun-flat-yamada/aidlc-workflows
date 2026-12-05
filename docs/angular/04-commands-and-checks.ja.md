@@ -139,8 +139,8 @@ aidlc atlas-graph check [--repo <repo>] [--codekb <folder>] [--json]
 | `atlas-citations` | `codebase-atlas` | `reverse-engineering`（codekb 各成果物） | 記載されたすべての `path:line` がリポジトリ内に実在するファイル・行番号であるか検証。根拠引用が 0 件の成果物は警告 |
 | `atlas-coverage` | `codebase-atlas` | `reverse-engineering`（`component-inventory.md`） | `graphify` が数えた全ソースファイル（AI-DLC 自身のファイルを除く）がいずれかの `**Paths**:` または `## Outside Components` に含まれるか検証。グラフ未作成時は `not_checked` で通過 |
 | `angular-ui-bindings` | `angular` | `functional-design`（`frontend-components.md`）<br>`code-generation`（`code-summary.md`） | Functional Design で Level 1〜3（表の整合・OpenAPI・モックアップ `data-ui-id`・要件 ID）を検証。Code Generation でさらに Level 4（生成テンプレート内の `data-ui-id` / `uiId`）を照合 |
-| `angular-test-integrity` | `angular` | `code-generation`（`code-summary.md`）<br>`build-and-test`（`build-and-test-summary.md`） | プロジェクト内の `*.spec.ts` / `*.test.ts` から `.skip`, `.only`, `xit`, `fit`, `test.fixme`, `waitForTimeout`, `force: true` を検出し該当行を報告 |
-| `angular-acceptance-gate` | `angular` | `build-and-test`（`build-and-test-summary.md`） | `angular-acceptance-results.json`（および `angular-acceptance-cases.json`）を読み、全ケースに合格テスト `[<case id>]` があること、skip 0 件、未知ケース ID 0 件、元ファイルと変換 JSON の SHA-256 不変、全 `@<ui-id>` が UI Bindings に存在することを検証 |
+| `angular-test-integrity` | `angular` | `code-generation`（`code-summary.md`）<br>`build-and-test`（`build-and-test-summary.md`） | プロジェクト内の `*.spec.ts` / `*.test.ts` から `.skip`, `.only`, `xit`, `fit`, `test.fixme`, `waitForTimeout`, `force: true` と、失敗しようのない確かめ（`catch` で投げ直さない `try` の中・`.catch(` 付き・`if (false)` の下・`return` の後・確かめの無いテスト）を検出し該当行を報告。行内の `angular-test-integrity: allow` では指摘は消えない（人がゲートで判断） |
+| `angular-acceptance-gate` | `angular` | `build-and-test`（`build-and-test-summary.md`） | `angular-acceptance-results.json`（および `angular-acceptance-cases.json`）を読み、全ケースに合格テスト `[<case id>]` があること、skip 0 件、未知ケース ID 0 件、元ファイルと変換 JSON の SHA-256 不変、全 `@<ui-id>` が UI Bindings に存在することを検証。`report` に Playwright の JSON レポートを指せば合否はそこから読み、合格ケースの全期待（UI・CSS・API）に実行中の注記 `aidlc-verified` があるかも突き合わせる（無ければ「自己申告」と指摘） |
 
 ---
 

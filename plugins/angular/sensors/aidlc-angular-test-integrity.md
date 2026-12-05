@@ -4,7 +4,7 @@ kind: deterministic
 fire_on: gate
 command: bun {{HARNESS_DIR}}/tools/aidlc-sensor-angular-test-integrity.ts
 default_severity: advisory
-description: Finds weakened tests in the project's *.spec.ts files (skip, only, fixme, fixed waits, forced clicks) at the Code Generation and Build and Test gates (angular plugin, advisory)
+description: Finds weakened tests in the project's *.spec.ts files (skip, only, fixme, fixed waits, forced clicks, assertions that cannot fail) at the Code Generation and Build and Test gates (angular plugin, advisory)
 category: code-quality
 matches: "**/{aidlc-docs,intents}/**"
 input_schema:
@@ -32,8 +32,19 @@ record) and reports each line that switches a test off or makes it pass by force
 - `waitForTimeout(` (a fixed sleep instead of a web-first assertion)
 - `force: true` (a click that ignores actionability)
 
-A line that carries `angular-test-integrity: allow` is not reported, for the
-rare case a team has decided to keep one.
+and each assertion that cannot fail, read from the code with comments and
+strings blanked (a small scanner, not a TypeScript parser):
+
+- an assertion inside a `try` whose `catch` does not rethrow;
+- an assertion followed by `.catch(`;
+- code behind `if (false)`, `if (0)` and the like;
+- a `return` before the assertions of a test body;
+- a test (`it(` / `test(`) whose body has no assertion (`expect…`, `assert…`,
+  `verify…`, `should…`).
+
+A line that carries `angular-test-integrity: allow` is still reported, with a
+note: the agent that writes the test can write the marker too, so it does not
+clear the finding. Whether to keep such a line is the person's call at the gate.
 
 Findings come back to the agent before the gate, as every advisory gate check
 does, so the agent fixes the test, not the expectation.
