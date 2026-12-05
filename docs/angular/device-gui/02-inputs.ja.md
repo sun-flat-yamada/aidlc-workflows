@@ -183,7 +183,6 @@ commands:                               # キー = OpenAPI の operationId（書
   startRun:
     allowedIn: [idle]                    # 許す装置状態。どれでもよければ any
     confirm: required                    # required | none（既定 none）
-    # onCancel: cancelConfirmation       # キャンセルをバックエンドに伝える仕様のときだけ（装置を動かさない通知の operationId）
     priority: normal                     # normal | emergency（非常停止だけ emergency）
     safety: [SAF-001, SAF-002]           # この命令に効く安全制約
     expect: { state: [preparing, running], within: 10s }   # 受け付け後に装置が至るべき状態と時間
@@ -214,7 +213,7 @@ timing:                                 # 時間の制約（5s・500ms・2min �
 | kind | 意味 | 画面（UI Bindings）での写し方 | 受け入れケースで確かめること |
 | --- | --- | --- | --- |
 | `interlock` | 装置の条件（扉・圧力・温度など）が整わないと操作させない | 要素の `enabledWhen` に条件（`device.doorClosed` など）。装置も拒否するので `errors` に対応する種類を置く | 条件が整わないと押せない／装置が拒否したら文言を出す |
-| `confirm` | 確認してから送る | 操作に `confirm: { dialog, message }`、ダイアログの「実行」に `confirms:`、「キャンセル」に `cancels:`（キャンセルを装置側に伝える仕様なら、装置モデルのコマンドに `onCancel: <通知の operationId>` を書き、「キャンセル」に同じ `call:`） | 「実行」で送る／「キャンセル」ではコマンドを送らない（`onCancel` があれば通知だけを送る） |
+| `confirm` | 確認してから送る | 操作に `confirm: { dialog, message }`、ダイアログの「実行」に `confirms:`、「キャンセル」に `cancels:`（キャンセルをバックエンドに伝えるかはダイアログごとに I-10 で決める） | 「実行」で送る／「キャンセル」ではコマンドを送らない |
 | `limit` | 設定値の範囲・刻み | 入力の `validate`。範囲は OpenAPI の schema が正本 | 範囲外は送らずにエラー文言／範囲内は送る（境界値） |
 | `emergency` | 非常停止 | `enabledWhen` を付けない。`confirm` を付けない。送信中でも押せる | どの状態でも確認なしで即座に送る（通信途絶中も含む） |
 | `stale` | 状態が読めない・古い | `device.stale` で非常停止以外を無効にし、バナーを出す | 状態の取得が失敗し続けたらバナーを出し、操作を止める |
@@ -228,7 +227,7 @@ timing:                                 # 時間の制約（5s・500ms・2min �
 | --- | --- | --- | --- |
 | 1 | モデル自身 | 雛形の `<...>`・`UNKNOWN` が残っている、状態名・ID の形、`allowedIn` と遷移の両端が状態にある、`safety` の参照先がある、種類の綴り、非常停止が `any` で確認なし、時間の書式 | どのコマンドからも参照されない interlock / confirm / emergency / lockout の制約、非常停止のコマンドが無い |
 | 2 | OpenAPI（`apiSpecs`） | コマンドと `state.source` が `operationId` にある、状態のパスが応答にある、たたき台の `x-review` が残っていない | コマンドが GET、エラー表のステータスを返す操作が無い、**装置を変える操作がモデルに無い** |
-| 3 | UI Bindings（`--bindings` / `--record`） | 状態で制限されるコマンドの `enabledWhen` が無い・装置状態を肯定形で確かめていない・`allowedIn` に無い状態を許す、`stale` の制約があるのに `!device.stale` が無い、`lockout` の制約を持つコマンドに `state == 'ready'` と `transition: sending` が無い、確認必須なのに `confirm`・ダイアログ・「実行」・「キャンセル」が無い、「実行」「キャンセル」が `press` 以外、「キャンセル」がコマンドそのものや `onCancel` 以外の操作を呼ぶ（`onCancel` があるのに呼ばない）、コマンドを `press` 以外（`onEnter`・データの取得元・他のイベント）から送る、非常停止に `enabledWhen`・`visibleWhen`・`transition`・`confirm` がある、非常停止を送る要素が無い | `allowedIn` の一部の状態を許さない（より厳しい）、どの要素からも呼ばれないコマンド、装置状態を表示する要素が無い |
+| 3 | UI Bindings（`--bindings` / `--record`） | 状態で制限されるコマンドの `enabledWhen` が無い・装置状態を肯定形で確かめていない・`allowedIn` に無い状態を許す、`stale` の制約があるのに `!device.stale` が無い、`lockout` の制約を持つコマンドに `state == 'ready'` と `transition: sending` が無い、確認必須なのに `confirm`・ダイアログ・「実行」・「キャンセル」が無い、「実行」「キャンセル」が `press` 以外、「キャンセル」が確認したコマンドそのものや装置のコマンドを呼ぶ、コマンドを `press` 以外（`onEnter`・データの取得元・他のイベント）から送る、非常停止に `enabledWhen`・`visibleWhen`・`transition`・`confirm` がある、非常停止を送る要素が無い | `allowedIn` の一部の状態を許さない（より厳しい）、どの要素からも呼ばれないコマンド、装置状態を表示する要素が無い |
 | 4 | 受け入れケース（`--cases` / `--record`） | **どのケースも検証しない安全制約がある** | どのケースも要求を確かめないコマンドがある |
 
 `--matrix <file>` で「安全制約 → コマンド → 画面要素 → ケース」の追跡表を書きます。P5・P8 のゲートで人がこの表を見て、意味として正しいかを判断します。
@@ -301,6 +300,7 @@ P5 の `frontend-components.md` は表を写さず `bindingsFile:` で指すだ�
 | 表示する項目 | `source: { call, poll, path }`、値ごとの見た目は `map` | `state.source`・`timing` |
 | 押せる状態 | `enabledWhen`（`device.state`・`device.stale`・`device.<項目>`・画面の `state`） | `allowedIn`、`stale`・`lockout`・`interlock` の制約 |
 | 確認ダイアログ | `on.press.confirm: { dialog, message }` と、ダイアログのボタンの `confirms`・`cancels` | `confirm: required` |
+| キャンセルの通知 | 「キャンセル」に `call: <通知の operationId>`（伝えないなら `call` を書かない） | —（装置モデルには書かない。デザインの操作仕様と OpenAPI を突き合わせてダイアログごとに決める） |
 | 非常停止 | `enabledWhen`・`visibleWhen`・`confirm`・`transition` を**付けない** | `priority: emergency` |
 | 画面に出さない操作 | 表の先頭の `unbound: { <operationId>: "<理由>" }` | — |
 

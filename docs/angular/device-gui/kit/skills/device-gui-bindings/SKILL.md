@@ -59,7 +59,7 @@ bindingsFile: docs/device-gui/bindings/<screen>.ui-bindings.yaml
 | `state.source`（`poll`） | 状態を表示する要素の `source: { call, poll, path }`、値 → クラスの `map` |
 | `commands.<op>.allowedIn: [a, b]` | そのコマンドを呼ぶ要素の `enabledWhen` に `['a','b'].includes(device.state)`（1 つなら `device.state == 'a'`） |
 | `safety` の `interlock` | `enabledWhen` に条件（`device.doorClosed`）、`errors` にその種類 |
-| `confirm: required` | `on.press.confirm: { dialog: <ui-id>, message: "<一字一句>" }`、ダイアログの「実行」に `on: { press: { confirms: <要素> } }`、「キャンセル」に `cancels: <要素>` |
+| `confirm: required` | `on.press.confirm: { dialog: <ui-id>, message: "<一字一句>" }`、ダイアログの「実行」に `on: { press: { confirms: <要素> } }`、「キャンセル」に `cancels: <要素>`（キャンセルをバックエンドに伝えるかは、ダイアログごとに I-10 で決めた `call` に従う。装置のコマンドは呼ばない） |
 | `priority: emergency` | `enabledWhen`・`confirm`・`transition` を**付けない** |
 | `stale` の制約 | 非常停止以外の全コマンドの `enabledWhen` に `!device.stale`、バナーに `visibleWhen: "device.stale"` |
 | `lockout` の制約 | 対象のコマンドの `on.press.transition: sending`、`enabledWhen` に `state == 'ready'` |

@@ -24,7 +24,6 @@ description: Use when drafting or updating device-model.yaml for a device-contro
 2. **コマンド**: 装置を変える操作（POST / PUT / PATCH / DELETE）を 1 つずつ `commands` に入れる（キーは `operationId`）。
    - `allowedIn`: 要件・取扱説明書・状態遷移図に書かれた「どの状態で操作できるか」を写す。**書かれていなければ推測で埋めず**、`allowedIn: [UNKNOWN]` としてコメントに質問を書く（検査はエラーになる。それでよい。人が埋めるまで先へ進めないため）。
    - `confirm`: 要件に確認とあれば `required`。
-   - `onCancel`: 確認の「キャンセル」をバックエンドに伝える仕様（OpenAPI にキャンセルの通知の操作がある、要件に「キャンセルを記録する」等）なら、その `operationId`。装置を動かさない操作に限る。根拠が無ければ書かず、要否を質問する。
    - `priority: emergency`: 非常停止だけ。`allowedIn: any`、`confirm` なし。
    - 画面に出さない操作は `ui: none` とコメントで理由。
 3. **遷移**: コマンドによる遷移（`by: <operationId>`）と、装置が自分で変わる遷移（`by: "event:<名前>"`）を書く。根拠の無い遷移は書かない。

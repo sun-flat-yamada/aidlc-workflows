@@ -49,8 +49,6 @@ export interface DeviceCommand {
   safety: string[];
   requirements: string[];
   ui: "none" | undefined;
-  /** The operation the cancel answer of this command's confirmation calls to tell the backend the person declined; absent when the cancel sends nothing. */
-  onCancel?: string;
 }
 
 export interface DeviceModel {
@@ -95,6 +93,13 @@ export interface DeviceCheckOutput {
   uses: Map<string, CommandUse[]>;
   safetyCases: Map<string, string[]>;
   commandCases: Map<string, string[]>;
+  /** The cancel notices the UI Bindings send, by the command whose confirmation they answer. */
+  cancelNotices: Map<string, CancelNotice[]>;
+}
+
+/** A cancel answer that tells the backend the person declined; decided per dialog in the UI Bindings, never by the device model. */
+export interface CancelNotice extends CommandUse {
+  notice: string;
 }
 
 /** Splits an expression at top-level occurrences of `op` (`&&` or `||`), ignoring parentheses, brackets and quotes. */
@@ -288,13 +293,6 @@ function readModel(raw: unknown, err: (where: string, message: string) => void, 
       for (const r of ruleIds) if (!model.safety.has(r)) err(`${at}.safety`, `${r} is not a rule under safety`);
       if (c.ui !== undefined && c.ui !== "none") err(`${at}.ui`, "ui is only `none` (the command has no screen element; say why in a comment)");
       if (priority === "emergency" && c.ui === "none") err(`${at}.ui`, "an emergency command always has a screen element");
-      let onCancel: string | undefined;
-      if (c.onCancel !== undefined) {
-        if (typeof c.onCancel !== "string" || !OPERATION.test(c.onCancel)) err(`${at}.onCancel`, "onCancel is the operationId the cancel answer calls to tell the backend");
-        else if (confirm !== "required") err(`${at}.onCancel`, "onCancel belongs to a command with `confirm: required` (it reports the cancel of that confirmation)");
-        else if (c.onCancel === op) err(`${at}.onCancel`, "the cancel notice cannot be the command itself: cancelling would send it");
-        else onCancel = c.onCancel;
-      }
       if (isObj(c.expect)) {
         for (const s of strings(c.expect.state)) if (!states.has(s)) err(`${at}.expect.state`, `"${s}" is not a device state`);
         if (c.expect.within !== undefined && (typeof c.expect.within !== "string" || !DURATION.test(c.expect.within))) err(`${at}.expect.within`, "within is like `10s`");
@@ -307,13 +305,8 @@ function readModel(raw: unknown, err: (where: string, message: string) => void, 
         safety: ruleIds,
         requirements: strings(c.requirements),
         ui: c.ui === "none" ? "none" : undefined,
-        ...(onCancel ? { onCancel } : {}),
       });
     }
-  // A cancel notice tells the backend the person declined; it never moves the device, so it is no command of the model.
-  for (const cmd of model.commands.values())
-    if (cmd.onCancel && model.commands.has(cmd.onCancel))
-      err(`commands.${cmd.operationId}.onCancel`, `${cmd.onCancel} is a device command; a cancel answer must not move the device (declare a notice operation that does not)`);
 
   // Device transitions (documentation the tests are written from; only their ends are checked).
   for (const [i, t] of (Array.isArray(raw.transitions) ? raw.transitions : []).entries()) {
@@ -385,6 +378,7 @@ export function checkDevice(input: DeviceCheckInput): DeviceCheckOutput {
   const uses = new Map<string, CommandUse[]>();
   const safetyCases = new Map<string, string[]>();
   const commandCases = new Map<string, string[]>();
+  const cancelNotices = new Map<string, CancelNotice[]>();
   const done = (model: DeviceModel | null): DeviceCheckOutput => {
     const errors = findings.filter((f) => f.level === "error");
     return {
@@ -394,6 +388,7 @@ export function checkDevice(input: DeviceCheckInput): DeviceCheckOutput {
       uses,
       safetyCases,
       commandCases,
+      cancelNotices,
     };
   };
 
@@ -401,7 +396,14 @@ export function checkDevice(input: DeviceCheckInput): DeviceCheckOutput {
   const model = readModel(input.model, err, warn);
   if (!model) return done(null);
   checked.push("model");
-  const notices = new Set([...model.commands.values()].flatMap((c) => (c.onCancel ? [c.onCancel] : [])));
+  // Operations some cancel answer calls: whether the backend is told of a cancel is decided per dialog, when the design's
+  // interaction is bound to the API, so they come from the UI Bindings and are no commands of the model.
+  const notices = new Set<string>();
+  for (const table of input.bindings)
+    for (const s of isObj(table.raw) && isObj(table.raw.screens) ? Object.values(table.raw.screens) : [])
+      for (const el of isObj(s) && isObj(s.elements) ? Object.values(s.elements) : [])
+        if (isObj(el) && isObj(el.on) && isObj(el.on.press) && el.on.press.cancels !== undefined && typeof el.on.press.call === "string" && !model.commands.has(el.on.press.call))
+          notices.add(el.on.press.call);
 
   // Level 2.
   for (const spec of model.apiSpecs) {
@@ -439,8 +441,6 @@ export function checkDevice(input: DeviceCheckInput): DeviceCheckOutput {
         err("state.source.path", `${model.stateSource.path} is not in the ${o.operationId} response`);
       }
     }
-    for (const cmd of model.commands.values())
-      if (cmd.onCancel && !operations.has(cmd.onCancel)) err(`commands.${cmd.operationId}.onCancel`, `operationId "${cmd.onCancel}" is not in the contract`);
     const declared = new Set([...operations.values()].flatMap((o) => o.responseCodes));
     for (const [kind, e] of model.errors) for (const code of e.http) if (!declared.has(code)) warn(`errors.${kind}`, `no operation declares a ${code} response`);
     for (const o of operations.values()) {
@@ -470,8 +470,8 @@ export function checkDevice(input: DeviceCheckInput): DeviceCheckOutput {
           if (isObj(el)) for (const [k, v] of Object.entries(el)) if (k !== "on") callsIn(v, `screens.${screenId}.elements.${elId}.${k}`, stray);
         for (const [where, call] of stray)
           if (model.commands.has(call)) err(`${table.file}: ${where}`, `${call} is a device command; it is sent only when the person presses an element, never on entering a screen or from a data source`);
-        // A confirmation is answered by pressing. The cancel answer never sends the command; it sends nothing,
-        // or, when the model says the backend is told (`onCancel`), exactly that notice.
+        // A confirmation is answered by pressing. The cancel answer never moves the device: it sends nothing, or a notice
+        // that tells the backend the person declined, as this dialog's binding decides.
         const guardedCommand = (target: unknown) => {
           const el = typeof target === "string" ? elements[target] : undefined;
           const press = isObj(el) && isObj(el.on) && isObj(el.on.press) ? el.on.press : undefined;
@@ -483,20 +483,14 @@ export function checkDevice(input: DeviceCheckInput): DeviceCheckOutput {
             const at = `${table.file}: screens.${screenId}.elements.${elId}.on.${event}`;
             for (const key of ["confirms", "cancels"] as const)
               if (act[key] !== undefined && event !== "press") err(at, `${key}: ${String(act[key])} answers a confirmation, which is answered by pressing (on.press), not on ${event}`);
-            if (act.cancels === undefined) continue;
+            if (act.cancels === undefined || act.call === undefined) continue;
             const cmd = guardedCommand(act.cancels);
-            const notice = cmd?.onCancel;
-            if (act.call === undefined) {
-              if (notice) err(`${at}.call`, `the device model says the cancel of ${cmd?.operationId} is reported with ${notice}; add call: ${notice}`);
-            } else if (cmd && act.call === cmd.operationId) {
-              err(`${at}.call`, `the cancel answer of ${String(act.cancels)} sends ${cmd.operationId} itself: cancelling would do what the person declined`);
-            } else if (!notice || act.call !== notice) {
-              err(
-                `${at}.call`,
-                notice
-                  ? `the cancel answer of ${String(act.cancels)} calls ${String(act.call)}, but the device model reports this cancel with ${notice}`
-                  : `the cancel answer of ${String(act.cancels)} calls ${String(act.call)}; a cancel sends nothing unless the device model names the notice (commands.${cmd?.operationId ?? "<command>"}.onCancel: ${String(act.call)})`,
-              );
+            if (cmd && act.call === cmd.operationId) err(`${at}.call`, `the cancel answer of ${String(act.cancels)} sends ${cmd.operationId} itself: cancelling would do what the person declined`);
+            else if (typeof act.call === "string" && model.commands.has(act.call))
+              err(`${at}.call`, `the cancel answer of ${String(act.cancels)} sends the device command ${act.call}: a cancel must not move the device (call a notice operation, or nothing)`);
+            else if (typeof act.call === "string") {
+              const key = cmd?.operationId ?? String(act.cancels);
+              cancelNotices.set(key, [...(cancelNotices.get(key) ?? []), { table: table.file, screen: screenId, element: elId, event, notice: act.call }]);
             }
           }
         }
@@ -585,10 +579,13 @@ export function checkDevice(input: DeviceCheckInput): DeviceCheckOutput {
         .map((c) => String(c.id));
       commandCases.set(cmd.operationId, hits);
       if (hits.length === 0) warn(`commands.${cmd.operationId}`, `no acceptance case expects the request ${o.method} ${where(o)}`);
-      const n = cmd.onCancel ? operations.get(cmd.onCancel) : undefined;
-      if (n && !cases.some((c) => (Array.isArray(c.expectedApi) ? c.expectedApi : []).some((r) => isObj(r) && opFor(r) === n)))
-        warn(`commands.${cmd.operationId}.onCancel`, `no acceptance case expects the cancel notice ${n.method} ${where(n)} (and that ${cmd.operationId} is not sent)`);
     }
+    for (const [command, list] of cancelNotices)
+      for (const u of list) {
+        const n = operations.get(u.notice);
+        if (n && !cases.some((c) => (Array.isArray(c.expectedApi) ? c.expectedApi : []).some((r) => isObj(r) && opFor(r) === n)))
+          warn(`${u.table}: screens.${u.screen}.elements.${u.element}.on.${u.event}.call`, `no acceptance case expects the cancel notice ${n.method} ${where(n)} (and that ${command} is not sent)`);
+      }
     // The requests and responses of the cases speak the contract: a test-first E2E built on a typo fails for the wrong reason.
     if (operations.size)
       for (const c of cases) {
@@ -626,6 +623,10 @@ export function renderDeviceMatrix(out: DeviceCheckOutput): string {
   const model = out.model;
   if (!model) return "";
   const cell = (s: string) => s.replace(/\|/g, "\\|").replace(/\n/g, " ");
+  const notes = (op: string) => {
+    const ns = [...new Set((out.cancelNotices.get(op) ?? []).map((u) => `\`${u.notice}\``))];
+    return ns.length ? ` (cancel: ${ns.join(", ")})` : "";
+  };
   const lines = [`# Device safety matrix: ${model.device}`, "", "| Rule | Kind | Statement | Commands | Screen elements | Acceptance cases |", "| --- | --- | --- | --- | --- | --- |"];
   for (const [id, rule] of model.safety) {
     const cmds = [...model.commands.values()].filter((c) => c.safety.includes(id));
@@ -640,7 +641,7 @@ export function renderDeviceMatrix(out: DeviceCheckOutput): string {
     const els = (out.uses.get(c.operationId) ?? []).map((u) => `\`${u.element}\` (${u.screen})`);
     const cases = out.commandCases.get(c.operationId);
     lines.push(
-      `| \`${c.operationId}\` | ${c.allowedIn === "any" ? "any" : c.allowedIn.join(", ")} | ${c.confirm}${c.onCancel ? ` (cancel: \`${c.onCancel}\`)` : ""} | ${c.priority} | ${els.join(", ") || (c.ui === "none" ? "none (ui: none)" : "-")} | ${cases ? cases.join(", ") || "-" : "not checked"} |`,
+      `| \`${c.operationId}\` | ${c.allowedIn === "any" ? "any" : c.allowedIn.join(", ")} | ${c.confirm}${notes(c.operationId)} | ${c.priority} | ${els.join(", ") || (c.ui === "none" ? "none (ui: none)" : "-")} | ${cases ? cases.join(", ") || "-" : "not checked"} |`,
     );
   }
   return lines.join("\n");

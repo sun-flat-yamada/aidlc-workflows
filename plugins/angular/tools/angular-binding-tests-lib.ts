@@ -144,6 +144,9 @@ export function generatePerspectives(input: GenerateInput): Perspective[] {
           const confirm = isObj(a.confirm) && typeof a.confirm.dialog === "string" ? a.confirm : null;
           const ok = confirm ? answer("confirms", elId) : undefined;
           const cancel = confirm ? answer("cancels", elId) : undefined;
+          // Whether the cancel tells the backend is decided per dialog: the cancel answer's own call.
+          const cancelPress = cancel ? elements.find(([id]) => id === cancel)?.[1].on : undefined;
+          const notice = isObj(cancelPress) && isObj(cancelPress.press) && typeof cancelPress.press.call === "string" ? cancelPress.press.call : undefined;
           if (cmd?.priority === "emergency") {
             const em = rulesOf(safety, "emergency");
             add({ ...base, id: `BT-${elId}-${ev}sends`, statement: `${elId} を${verb}と確認なしで即座に ${rt} を送る`, level: "both", safety: em, expect: "sends", request: r, when: {} });
@@ -162,7 +165,7 @@ export function generatePerspectives(input: GenerateInput): Perspective[] {
             when: ok ? { ok } : {},
           });
           if (confirm)
-            add({ ...base, id: `BT-${elId}-confirm-cancel`, statement: `${elId} を${verb}と確認ダイアログ ${confirm.dialog} が出て、${cancel ?? "キャンセル"} では ${rt} を送らない${cmd?.onCancel ? `（キャンセルの通知 ${reqText(req(operations, cmd.onCancel), cmd.onCancel)} だけを送る）` : ""}`, level: "both", safety: rulesOf(safety, "confirm"), expect: "not-sent", request: r, when: cancel ? { cancel } : {} });
+            add({ ...base, id: `BT-${elId}-confirm-cancel`, statement: `${elId} を${verb}と確認ダイアログ ${confirm.dialog} が出て、${cancel ?? "キャンセル"} では ${rt} を送らない${notice ? `（キャンセルの通知 ${reqText(req(operations, notice), notice)} だけを送る）` : ""}`, level: "both", safety: rulesOf(safety, "confirm"), expect: "not-sent", request: r, when: cancel ? { cancel } : {} });
           if (cmd && cmd.allowedIn !== "any" && model) {
             for (const st of model.states.filter((x) => !(cmd.allowedIn as string[]).includes(x)))
               add({ ...base, id: `BT-${elId}-not-in-${st}`, statement: `装置状態が ${st} のとき ${elId} は押せず、${rt} を送らない`, level: "component", safety: ["allowedIn"], expect: "not-sent", request: r, when: { state: st } });
