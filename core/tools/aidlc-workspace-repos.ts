@@ -82,6 +82,41 @@ export function insideProject(projectDir: string, target: string): boolean {
   }
 }
 
+// Fail-closed counterpart to insideProject for read/allow checks (such as
+// traceability targets): resolves symlinks even when the lexical path looks
+// inside the project, and returns false on any resolution error.
+export function realPathInsideProject(projectDir: string, target: string): boolean {
+  const within = (candidate: string, root: string): boolean => {
+    const rel = relative(root, candidate);
+    return rel === "" || (!isAbsolute(rel) && rel !== ".." && !rel.startsWith(`..${sep}`));
+  };
+  try {
+    const roots: string[] = [];
+    for (const root of [projectDir, ...mappedRepoDirs(projectDir)]) {
+      const lexical = resolvePath(root);
+      try {
+        roots.push(expandedRealPath(lexical));
+      } catch {
+        // A mapped repo not cloned yet cannot hold a readable real path.
+      }
+    }
+    if (roots.length === 0) return false;
+    const targetAbs = resolvePath(target);
+    const suffix: string[] = [];
+    let cursor = targetAbs;
+    while (lstatSync(cursor, { throwIfNoEntry: false }) === undefined) {
+      const parent = dirname(cursor);
+      if (parent === cursor) return false;
+      suffix.unshift(basename(cursor));
+      cursor = parent;
+    }
+    const real = join(expandedRealPath(cursor), ...suffix);
+    return roots.some((root) => within(real, root));
+  } catch {
+    return false;
+  }
+}
+
 // Where a workspace-relative target is: `<repo>/<path>` in a repo repos.json
 // maps elsewhere, as a child repo's target is spelled; anything else from the
 // workspace (`../payments-api/...` reaches a repo mapped beside it). Whether it

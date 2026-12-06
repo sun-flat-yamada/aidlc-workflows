@@ -22,7 +22,7 @@ import {
 } from "./aidlc-lib.ts";
 import { aidlcDispatcherInvocation, sensorFireUsage } from "./aidlc-runtime-paths.ts";
 import { completedUnits } from "./aidlc-unit-landing.ts";
-import { insideProject, workspaceTargetPath } from "./aidlc-workspace-repos.ts";
+import { realPathInsideProject, workspaceTargetPath } from "./aidlc-workspace-repos.ts";
 
 const VALID_STATUSES = new Set(["OK", "GAP", "ORPHAN", "Deferred", "N/A"]);
 
@@ -998,7 +998,7 @@ function codeTargetProblem(
   }
   const recorded = recordedCheckoutFile(resolve(projectDir), target, checkouts);
   const absolute = recorded ?? workspaceTargetPath(projectDir, target);
-  if (recorded === null && !insideProject(projectDir, absolute)) return "target escapes the project directory";
+  if (recorded === null && !realPathInsideProject(projectDir, absolute)) return "target escapes the project directory";
   try {
     if (!existsSync(absolute) || !statSync(absolute).isFile()) return `target file does not exist: ${target}`;
   } catch {
