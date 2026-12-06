@@ -72,10 +72,12 @@ export class DeviceStatusStore implements OnDestroy {
   private readonly status$$ = new BehaviorSubject<DeviceStatus | null>(null);
 
   readonly status$ = this.status$$.asObservable();
-  /** 最後に読めてから staleAfter を超えたら true（SAF-004） */
-  readonly stale$: Observable<boolean> = combineLatest([this.lastOk$, timer(0, 500)]).pipe(
-    map(([ok]) => ok === null || Date.now() - ok > STALE_AFTER_MS),
+  /** 最後に読めてから staleAfter を超えたら true（SAF-004）。
+   *  常時タイマーを回さず成功のたびに 1 回限りの timer を張り直すことで、NgZone の不要な変更検知と初回ロード中の誤点灯を防ぐ。 */
+  readonly stale$: Observable<boolean> = this.lastOk$.pipe(
+    switchMap(() => concat(of(false), timer(STALE_AFTER_MS).pipe(mapTo(true)))),
     distinctUntilChanged(),
+    shareReplay({ bufferSize: 1, refCount: true }),
   );
 
   constructor(private readonly api: DeviceApiService) {}
@@ -116,6 +118,7 @@ readonly vm$ = combineLatest([this.store.status$, this.store.stale$, this.screen
     canStart: !stale && device?.state === 'idle' && !!device?.doorClosed && screen === 'ready',
     canStop: !stale && (device?.state === 'running' || device?.state === 'paused') && screen === 'ready',
   })),
+  shareReplay({ bufferSize: 1, refCount: true }),   // テンプレートと ngOnInit の二重購読を防ぐ
 );
 
 private readonly commands$ = new Subject<CommandRequest>();
@@ -128,7 +131,8 @@ ngOnInit(): void {
       this.screen$.next('sending');
       return cmd.send().pipe(
         timeout(REQUEST_TIMEOUT_MS),
-        tap(() => this.store.refresh().subscribe()),
+        // 最新の装置状態を読み終えてから ready に戻す（読み直し前の二重送信窓を防ぐ）
+        switchMap(() => this.store.refresh().pipe(timeout(REQUEST_TIMEOUT_MS), catchError(() => of(null)))),
         map(() => ({ ok: true as const })),
         catchError((e: ApiError) => of({ ok: false as const, kind: toKind(e) })),  // 409 は code で interlock / state-conflict に分ける
         finalize(() => this.screen$.next('ready')),
@@ -139,14 +143,25 @@ ngOnInit(): void {
 }
 
 onStartPressed(): void {
-  this.confirm.open('運転を開始しますか？')           // 既存の確認ダイアログ（流用）
-    .pipe(filter((ok) => ok))                          // 「キャンセル」なら何も送らない（SAF-002）
+  // ダイアログ表示中にポーリングで条件が崩れたら「実行」を無効化する（DP-04）
+  const canConfirm$ = this.vm$.pipe(map((vm) => vm.canStart), distinctUntilChanged());
+  this.confirm.open('運転を開始しますか？', { canConfirm$ })  // 既存の確認ダイアログ（流用）
+    .pipe(
+      filter((ok) => ok),                                      // 「キャンセル」なら何も送らない（SAF-002）
+      withLatestFrom(this.vm$),
+      filter(([, vm]) => vm.canStart),                         // 確定直前にも最新状態で再検証する
+      takeUntil(this.destroy$),
+    )
     .subscribe(() => this.commands$.next({ send: () => this.api.startRun() }));
 }
 
 onEmergencyStopPressed(): void {
-  // 非常停止は確認なし・ガードなし・送信中でも即座に送る（SAF-003）
-  this.api.emergencyStop().subscribe({ next: () => this.message$.next(MESSAGES.estopSent), error: () => this.message$.next(MESSAGES.estopFailed) });
+  // 非常停止は確認なし・ガードなし・送信中でも即座に送る（SAF-003）。
+  // 通信ハング時に「装置の非常停止ボタンを押してください」を確実に出すため短い timeout を付ける。
+  this.api.emergencyStop().pipe(
+    timeout(ESTOP_TIMEOUT_MS),
+    takeUntil(this.destroy$),
+  ).subscribe({ next: () => this.message$.next(MESSAGES.estopSent), error: () => this.message$.next(MESSAGES.estopFailed) });
 }
 ```
 

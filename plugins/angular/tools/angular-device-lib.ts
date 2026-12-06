@@ -570,7 +570,15 @@ export function checkDevice(input: DeviceCheckInput): DeviceCheckOutput {
       if (hits.length === 0) err(`safety.${id}`, `no acceptance case verifies ${id} (name it in the case's requirement ids)`);
     }
     const where = (o: Operation) => (o.basePath ? `${o.basePath}${o.path}` : o.path);
-    const opFor = (r: Obj) => [...operations.values()].find((o) => typeof r.method === "string" && r.method.toUpperCase() === o.method && typeof r.path === "string" && requestMatches(o, r.path));
+    const paramCount = (p: string) => (p.match(/\{[^}]+\}/g) ?? []).length;
+    const opFor = (r: Obj) => {
+      if (typeof r.method !== "string" || typeof r.path !== "string") return undefined;
+      const method = r.method.toUpperCase();
+      const matches = [...operations.values()].filter((o) => method === o.method && requestMatches(o, r.path as string));
+      if (matches.length <= 1) return matches[0];
+      matches.sort((a, b) => paramCount(a.path) - paramCount(b.path) || b.path.length - a.path.length);
+      return matches[0];
+    };
     for (const cmd of model.commands.values()) {
       const o = operations.get(cmd.operationId);
       if (!o) continue;

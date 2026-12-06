@@ -92,7 +92,23 @@ function collectSpecFiles(root: string, out: string[]): void {
 // reported, and the person decides at the gate whether to keep it.
 const allowNote = (line: string) => (line.includes(ALLOW_MARKER) ? ` (marked "${ALLOW_MARKER}": a marker does not clear it; the person decides at the gate)` : "");
 
-/** The source with comments and string contents blanked, newlines kept, so braces and keywords can be counted. */
+/** Whether a `/` at `index` in `text` starts a regex literal rather than division. */
+function isRegexStart(text: string, index: number): boolean {
+  let k = index - 1;
+  while (k >= 0 && /[ \t\r\n]/.test(text[k])) k--;
+  if (k < 0) return true;
+  const prev = text[k];
+  if (/[({[,;:?=!&|^~+\-*%<>]/.test(prev)) return true;
+  if (/[A-Za-z0-9_$]/.test(prev)) {
+    let start = k;
+    while (start > 0 && /[A-Za-z0-9_$]/.test(text[start - 1])) start--;
+    const word = text.slice(start, k + 1);
+    return /^(?:return|case|throw|in|of|typeof|instanceof|void|delete|new|else|do|await|yield)$/.test(word);
+  }
+  return false;
+}
+
+/** The source with comments, regex literals and string contents blanked, newlines kept, so braces and keywords can be counted. */
 export function blankNonCode(text: string): string {
   let out = "";
   let i = 0;
@@ -110,6 +126,32 @@ export function blankNonCode(text: string): string {
       const stop = end < 0 ? text.length : end + 2;
       out += blank(text.slice(i, stop));
       i = stop;
+    } else if (c === "/" && next !== "/" && next !== "*" && isRegexStart(text, i)) {
+      let j = i + 1;
+      let inClass = false;
+      let closed = false;
+      while (j < text.length && text[j] !== "\n") {
+        if (text[j] === "\\") {
+          j += 2;
+          continue;
+        }
+        if (text[j] === "[") inClass = true;
+        else if (text[j] === "]") inClass = false;
+        else if (text[j] === "/" && !inClass) {
+          closed = true;
+          break;
+        }
+        j++;
+      }
+      if (closed) {
+        let end = j + 1;
+        while (end < text.length && /[a-z]/i.test(text[end])) end++;
+        out += `/${blank(text.slice(i + 1, j))}/${blank(text.slice(j + 1, end))}`;
+        i = end;
+      } else {
+        out += c;
+        i++;
+      }
     } else if (c === '"' || c === "'" || c === "`") {
       let j = i + 1;
       while (j < text.length && text[j] !== c) {
@@ -137,6 +179,44 @@ function closing(code: string, open: number): number {
   return -1;
 }
 
+/** Index of the closing paren/bracket matching `open`, or -1. */
+function closingDelim(code: string, open: number, openCh: string, closeCh: string): number {
+  let depth = 0;
+  for (let i = open; i < code.length; i++) {
+    if (code[i] === openCh) depth++;
+    else if (code[i] === closeCh && --depth === 0) return i;
+  }
+  return -1;
+}
+
+/** Whether `expect...(` starting at `expectIdx` is chained into `.catch(`. */
+function hasChainedCatch(code: string, expectIdx: number, parenIdx: number): boolean {
+  let i = closingDelim(code, parenIdx, "(", ")");
+  if (i < 0) return false;
+  i++;
+  while (i < code.length) {
+    while (i < code.length && /\s/.test(code[i])) i++;
+    if (code[i] === "." || (code[i] === "?" && code[i + 1] === ".")) {
+      i += code[i] === "?" ? 2 : 1;
+      while (i < code.length && /\s/.test(code[i])) i++;
+      const ident = /^[A-Za-z_$][\w$]*/.exec(code.slice(i));
+      if (!ident) return false;
+      i += ident[0].length;
+      while (i < code.length && /\s/.test(code[i])) i++;
+      if (ident[0] === "catch" && code[i] === "(") return true;
+      if (code[i] === "(") {
+        const end = closingDelim(code, i, "(", ")");
+        if (end < 0) return false;
+        i = end + 1;
+      }
+      continue;
+    }
+    break;
+  }
+  void expectIdx;
+  return false;
+}
+
 const ASSERTION = /\b(?:expect|assert|verify|should)\w*\s*[.(]/i;
 const lineAt = (code: string, index: number) => code.slice(0, index).split("\n").length;
 
@@ -159,9 +239,12 @@ export function structuralFindings(text: string): { line: number; message: strin
     }
   }
   // expect(...)....catch(: the rejected assertion is handled away.
-  for (const statement of code.matchAll(/[^;{}]+/g)) {
-    const s = statement[0];
-    if (/\bexpect\w*\s*\(/.test(s) && /\.\s*catch\s*\(/.test(s)) out.push({ line: lineAt(code, (statement.index ?? 0) + s.search(/\S/)), message: "assertion followed by .catch(: its failure is swallowed" });
+  for (const m of code.matchAll(/\bexpect\w*\s*\(/g)) {
+    const start = m.index ?? 0;
+    const paren = start + m[0].length - 1;
+    if (hasChainedCatch(code, start, paren)) {
+      out.push({ line: lineAt(code, start), message: "assertion followed by .catch(: its failure is swallowed" });
+    }
   }
   // if (false) / if (0): the guarded code never runs.
   for (const m of code.matchAll(/\bif\s*\(\s*(?:false|0|null|undefined|!\s*true|!\s*1)\s*\)/g)) {
@@ -181,6 +264,7 @@ export function structuralFindings(text: string): { line: number; message: strin
       out.push({ line: lineAt(code, start), message: "test with no assertion: it passes whatever the screen does" });
       continue;
     }
+    let foundEarlyReturn = false;
     for (const r of body.matchAll(/\breturn\b/g)) {
       const at = r.index ?? 0;
       const before = body.slice(0, at);
@@ -189,7 +273,21 @@ export function structuralFindings(text: string): { line: number; message: strin
       const rest = body.slice(at).replace(/^[^;\n]*[;\n]?/, "");
       if (depth === 0 && ASSERTION.test(rest)) {
         out.push({ line: lineAt(code, open + 1 + at), message: "return before the assertions: the ones after it never run" });
+        foundEarlyReturn = true;
         break;
+      }
+    }
+    if (!foundEarlyReturn) {
+      for (const t of body.matchAll(/\bif\s*\(\s*(?:true|1|!\s*false|!\s*0)\s*\)\s*\{/g)) {
+        const bOpen = (t.index ?? 0) + t[0].length - 1;
+        const bEnd = closing(body, bOpen);
+        if (bEnd < 0) continue;
+        const inner = body.slice(bOpen + 1, bEnd);
+        const rest = body.slice(bEnd + 1);
+        if (/\breturn\b/.test(inner) && ASSERTION.test(rest)) {
+          out.push({ line: lineAt(code, open + 1 + (t.index ?? 0)), message: "return before the assertions: the ones after it never run" });
+          break;
+        }
       }
     }
   }
@@ -209,13 +307,14 @@ export function scanProject(projectDir: string): Result {
       continue;
     }
     const lines = text.split(/\r?\n/);
-    lines.forEach((line, index) => {
-      const trimmed = line.trimStart();
-      if (trimmed.startsWith("//") || trimmed.startsWith("*")) return;
-      for (const rule of RULES) {
-        if (rule.pattern.test(line)) findings.push({ file: rel(file), line: index + 1, message: rule.message + allowNote(line) });
+    const code = blankNonCode(text);
+    for (const rule of RULES) {
+      const flags = rule.pattern.flags.includes("g") ? rule.pattern.flags : `${rule.pattern.flags}g`;
+      for (const m of code.matchAll(new RegExp(rule.pattern.source, flags))) {
+        const line = lineAt(code, m.index ?? 0);
+        findings.push({ file: rel(file), line, message: rule.message + allowNote(lines[line - 1] ?? "") });
       }
-    });
+    }
     for (const f of structuralFindings(text)) findings.push({ file: rel(file), line: f.line, message: f.message + allowNote(lines[f.line - 1] ?? "") });
   }
   return { pass: findings.length === 0, findings_count: findings.length, scanned_files: files.length, findings };

@@ -16,8 +16,9 @@ code-generation の計画では、skill device-gui-angular12-impl に従って�
 承認した計画どおりに実装してください。ファイルの塊ごとに、アプリ用 Node で ng build・lint・ng test --watch=false --code-coverage を緑まで回してください。
 UI Bindings の全 ui-id を data-ui-id でテンプレートに付けてください。非常停止には disabled も確認も付けないでください。
 単体テストは、P6 で作ったテストの観点 binding-tests.md の component・both の観点を 1 観点 1 つの it() にし、題名を観点の ID（BT-…）から始めてください。
-書いたら次を実行し、エラー（安全の観点がケースにもスペックにも無い）を 0 にしてください。
+書いたら次を実行し、エラー（安全の観点がケースにもスペックにも無い・境界違反）を 0 にしてください。
 aidlc angular-binding-tests docs/device-gui/bindings/*.ui-bindings.yaml --model docs/device-gui/device/device-model.yaml --cases <record>/construction/build-and-test/angular-acceptance-cases.json --specs src --specs <acceptance/>
+aidlc angular-boundary-check --base <P7 を始める前のコミット>
 実装が終わったら、skill device-gui-review の反証レビューを、別のコンテキスト（サブエージェント）に差分と正本だけを渡して依頼し、指摘を直してください。
 P6 の E2E も実行して、結果を報告してください。
 ```

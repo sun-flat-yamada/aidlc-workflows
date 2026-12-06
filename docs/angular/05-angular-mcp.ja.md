@@ -123,7 +123,7 @@ aidlc angular-mcp              # 書き込む
 
 ### 6.1 MCP サーバー用の Node.js を決める
 
-ブリッジの CLI（22.3.0）は Node.js `^22.22.3 || ^24.15.0 || >=26` で動きます。Angular 12 のプロジェクトは Node.js 14／16 などを使うので、
+ブリッジの CLI（22.3.0）は Node.js `^22.22.3 || ^24.15.0 || >=26` で動きます。Angular 12 のプロジェクトは Node.js 12／14 などを使うので、
 **MCP サーバーだけ新しい Node.js で動かします**。プロジェクトの Node.js 切り替え（nvm・Volta・`.nvmrc` など）はそのままで構いません。
 
 PATH の `node` が要件を満たしていれば指定は不要です。満たさない場合は、要件を満たす `node` の実行ファイルの場所を調べて `--node` に渡します。
@@ -136,7 +136,7 @@ PATH の `node` が要件を満たしていれば指定は不要です。満た�
 | fnm | `~/.local/share/fnm/node-versions/v22.22.3/installation/bin/node` | `fnm exec --using=22 node -p process.execPath` |
 | 公式インストーラー | `C:\Program Files\nodejs\node.exe` | `where node`（Windows）／`which node` |
 
-> 指定する `node` は、同じインストールに npm が入っているもの（通常の配布物はどれも入っています）にしてください。ランチャーはその npm の `npx` を使います。
+> 指定する `node` は、同じインストールに npm が入っているもの（通常の配布物はどれも入っています）にしてください。ランチャーはシンボリックリンクや shim の実体を解決したうえで、その npm の `npx`（`--prefer-offline` 付き）を使います。閉域網で npm に接続できない場合は、別ディレクトリに事前導入した `@angular/cli` の場所を環境変数 `AIDLC_ANGULAR_MCP_CLI_PATH`（またはブリッジ引数の `--cli-path <dir>`）で渡すとダウンロードなしで起動します。
 
 ### 6.2 書き込む
 

@@ -55,11 +55,15 @@ criteria and the final gate of this stage. Do not rewrite them.
    allows rather than copied into the test, translated to web-first
    assertions (`toHaveText`, `toBeDisabled`, `toBeVisible`, `toHaveCSS`, ...).
    Each expectation is asserted unconditionally (not inside `if`, a loop, a
-   `try` that swallows the failure, or after an early `return`), and right after
-   it passes, the test adds a Playwright annotation
-   `{ type: "aidlc-verified", description: "<case id>:ui:<i>" }` (`css` for
-   `expectedCss[i]`, `api` for `expectedApi[i]`), so the gate can see that every
-   expected value was confirmed in the run.
+   `try` that swallows the failure, or after an early `return`). When running
+   on Playwright, right after each assertion passes, add the Playwright
+   annotation `{ type: "aidlc-verified", description: "<case id>:ui:<i>" }`
+   (`css` for `expectedCss[i]`, `api` for `expectedApi[i]`), so the gate can
+   see that every expected value was confirmed in the run. When keeping an
+   existing Protractor or Cypress runner, assert each expected value
+   unconditionally in that runner and record the runner's output in `tests`
+   below (the gate will flag the missing Playwright `report` as an advisory
+   finding for the person to review at the gate).
    Never `test.skip`, `test.fixme`, `test.only`, fixed sleeps or forced clicks.
    A case that cannot be automated as written still gets the closest faithful
    assertion and a comment saying why; an expectation is never weakened or
@@ -91,10 +95,13 @@ Then write `angular-acceptance-results.json` beside this stage's other outputs
 (`<record>/construction/build-and-test/`). It is a sensor side-input, not a
 deliverable:
 
-Run the Playwright tests with the JSON reporter as well
-(`--reporter=list,json` with `PLAYWRIGHT_JSON_OUTPUT_NAME=<file>`) and name that
-file in `report`: the gate reads the statuses and the `aidlc-verified`
-annotations from it, not from `tests`.
+- **Playwright**: run the tests with the JSON reporter as well
+  (`--reporter=list,json` with `PLAYWRIGHT_JSON_OUTPUT_NAME=<file>`) and name
+  that file in `report`: the gate reads the statuses and the `aidlc-verified`
+  annotations from it, not from `tests`.
+- **Protractor / Cypress**: omit `report` and populate `tests` from the
+  runner's own output, and attach the runner's log in `test-results.md` so the
+  person can confirm the advisory finding at the gate.
 
 ```json
 {

@@ -14,6 +14,17 @@
 
 ## 1. プラグインコマンド一覧
 
+### `aidlc angular-env`
+
+対象 Angular プロジェクトの Angular・TypeScript・Node.js の互換範囲、プロジェクトが固定している Node（`.nvmrc`・`.node-version`・`.tool-versions`・`package.json`）、PATH 上の `node` が範囲内か、単体テスト・E2E・lint のランナーと実行コマンド、およびその版で使える Angular API の一覧を表示します。
+
+```bash
+aidlc angular-env          # 人間向けの環境サマリーを表示
+aidlc angular-env --json   # 同じ内容を JSON で出力
+```
+
+- 終了コード: `0` = Angular ワークスペース（`angular.json` または `nx.json`）で解析成功 / `1` = ワークスペース外
+
 ### `aidlc angular-mcp`
 
 Angular CLI 内蔵の MCP サーバー（`npx --no-install ng mcp --read-only --local-only`）を、現在のハーネスのプロジェクト MCP 設定へ追加・確認・削除します。
@@ -27,8 +38,8 @@ aidlc angular-mcp --bridge [--node <node の実行ファイル>] [--cli <x.y.z>]
                              # CLI が 20.2 未満のプロジェクト向け。版を固定した新しい CLI をブリッジとして登録する
 ```
 
-- 対象ハーネス: `.claude` → `.mcp.json` / `.kiro` → `.kiro/settings/mcp.json` / `.cursor` → `.cursor/mcp.json` / `.codex` → `.codex/config.toml`
-- 前提: プロジェクトに `angular.json` と `@angular/cli >= 20.2` が入っていること（20.2 未満は `--bridge`）
+- 対象ハーネス: `.claude` → `.mcp.json` / `.kiro` → `.kiro/settings/mcp.json` / `.cursor` → `.cursor/mcp.json` / `.codex` → `.codex/config.toml` / `.github` (Copilot / VS Code) → `.vscode/mcp.json` / `.opencode` → `opencode.json`
+- 前提: プロジェクトに `angular.json`（または `nx.json`）と `@angular/cli >= 20.2` が入っていること（20.2 未満は `--bridge`）
 - このコマンドが書いた設定（ローカル・ブリッジ）は自分のものとして扱い、方式の切り替え（例: Angular を上げた後に `--bridge` なしで再実行）と `--remove` ができる
 - 方式の選び方・Node.js の指定・使い方: [05. Angular CLI MCP サーバーをローカルで使う](05-angular-mcp.ja.md)
 

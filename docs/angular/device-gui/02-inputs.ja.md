@@ -226,9 +226,9 @@ timing:                                 # 時間の制約（5s・500ms・2min �
 | Level | 相手 | エラー（直すまでゲートを通さない） | 警告（人が判断する） |
 | --- | --- | --- | --- |
 | 1 | モデル自身 | 雛形の `<...>`・`UNKNOWN` が残っている、状態名・ID の形、`allowedIn` と遷移の両端が状態にある、`safety` の参照先がある、種類の綴り、非常停止が `any` で確認なし、時間の書式 | どのコマンドからも参照されない interlock / confirm / emergency / lockout の制約、非常停止のコマンドが無い |
-| 2 | OpenAPI（`apiSpecs`） | コマンドと `state.source` が `operationId` にある、状態のパスが応答にある、たたき台の `x-review` が残っていない | コマンドが GET、エラー表のステータスを返す操作が無い、**装置を変える操作がモデルに無い** |
-| 3 | UI Bindings（`--bindings` / `--record`） | 状態で制限されるコマンドの `enabledWhen` が無い・装置状態を肯定形で確かめていない・`allowedIn` に無い状態を許す、`stale` の制約があるのに `!device.stale` が無い、`lockout` の制約を持つコマンドに `state == 'ready'` と `transition: sending` が無い、確認必須なのに `confirm`・ダイアログ・「実行」・「キャンセル」が無い、「実行」「キャンセル」が `press` 以外、「キャンセル」が確認したコマンドそのものや装置のコマンドを呼ぶ、コマンドを `press` 以外（`onEnter`・データの取得元・他のイベント）から送る、非常停止に `enabledWhen`・`visibleWhen`・`transition`・`confirm` がある、非常停止を送る要素が無い | `allowedIn` の一部の状態を許さない（より厳しい）、どの要素からも呼ばれないコマンド、装置状態を表示する要素が無い |
-| 4 | 受け入れケース（`--cases` / `--record`） | **どのケースも検証しない安全制約がある** | どのケースも要求を確かめないコマンドがある |
+| 2 | OpenAPI（`apiSpecs`） | コマンドと `state.source` が `operationId` にある、複数 `apiSpecs` 間の重複 `operationId`、状態のパスが応答にある、たたき台の `x-review` が残っていない | コマンドが GET、エラー表のステータスを返す操作が無い、**装置を変える操作がモデルに無い** |
+| 3 | UI Bindings（`--bindings` / `--record`） | 状態で制限されるコマンドの `enabledWhen` が無い・装置状態を肯定形で確かめていない・`allowedIn` に無い状態を許す、`stale` の制約があるのに `!device.stale` が無い、`lockout` の制約を持つコマンドに `state == 'ready'` と `transition: sending` が無い、確認必須なのに `confirm`・ダイアログ・「実行」・「キャンセル」が無い、「実行」「キャンセル」が `press` 以外、「キャンセル」が確認したコマンドそのものや装置のコマンドを呼ぶ、コマンドを `press` 以外（`onEnter`・データの取得元・他のイベント）から送る、非常停止に `enabledWhen`・`visibleWhen`・`transition`・`confirm` がある、非常停止を送る要素が無い、**どの要素からも呼ばれないコマンド（`ui: none` を除く）**、対応表に `x-review` が残っている | `allowedIn` の一部の状態を許さない（より厳しい）、装置状態を表示する要素が無い |
+| 4 | 受け入れケース（`--cases` / `--record`） | **どのケースも検証しない安全制約がある**、`expectedApi` のリクエスト本文が契約のスキーマに無いプロパティを含む（または本文のない操作に本文を指定） | どのケースも要求を確かめないコマンドがある、契約に無いパス・未宣言のモック応答ステータス |
 
 `--matrix <file>` で「安全制約 → コマンド → 画面要素 → ケース」の追跡表を書きます。P5・P8 のゲートで人がこの表を見て、意味として正しいかを判断します。
 

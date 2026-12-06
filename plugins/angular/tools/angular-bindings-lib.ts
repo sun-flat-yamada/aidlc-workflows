@@ -162,20 +162,23 @@ function resolveRef(doc: unknown, schema: JsonSchema | undefined, depth = 0): Js
   return schema;
 }
 
-export function propertiesOf(doc: unknown, schema: JsonSchema | undefined): Map<string, JsonSchema> {
+export function propertiesOf(doc: unknown, schema: JsonSchema | undefined, seen = new Set<JsonSchema>()): Map<string, JsonSchema> {
   const out = new Map<string, JsonSchema>();
   const s = resolveRef(doc, schema);
-  if (!s) return out;
+  if (!s || seen.has(s)) return out;
+  seen.add(s);
   for (const [k, v] of Object.entries(s.properties ?? {})) out.set(k, v);
   for (const part of [...(s.allOf ?? []), ...(s.oneOf ?? []), ...(s.anyOf ?? [])]) {
-    for (const [k, v] of propertiesOf(doc, part)) out.set(k, v);
+    for (const [k, v] of propertiesOf(doc, part, seen)) out.set(k, v);
   }
   return out;
 }
 
-export function requiredOf(doc: unknown, schema: JsonSchema | undefined): string[] {
+export function requiredOf(doc: unknown, schema: JsonSchema | undefined, seen = new Set<JsonSchema>()): string[] {
   const s = resolveRef(doc, schema);
-  return [...(s?.required ?? []), ...(s?.allOf ?? []).flatMap((p) => requiredOf(doc, p))];
+  if (!s || seen.has(s)) return [];
+  seen.add(s);
+  return [...(s.required ?? []), ...(s.allOf ?? []).flatMap((p) => requiredOf(doc, p, seen))];
 }
 
 /** Whether `$.a.b` exists in the schema; undefined when it cannot be decided. */

@@ -25,11 +25,11 @@
 | 1 | I-01 要件に ID があり、未確定事項に決める人と期限がある。安全制約は `SAF-*` の参照だけ |  |  |
 | 2 | I-02 デザインの操作・表示・ダイアログ・バナーに `data-ui-id` があり、重複が無い。文言が本番のもの |  |  |
 | 3 | I-03 OpenAPI の全操作に `operationId`、エラーのステータスと `code`、設定値の範囲がある |  |  |
-| 4 | I-04 `aidlc angular-device-check device/device-model.yaml` がエラー 0。安全の責任者が `safety` を承認した |  |  |
+| 4 | I-04 `aidlc angular-device-check docs/device-gui/device/device-model.yaml` がエラー 0。安全の責任者が `safety` を承認した |  |  |
 | 5 | I-05 制約が表で書かれている |  |  |
 | 6 | I-06 `aidlc angular-cases` で変換でき、警告を判断した。すべての `SAF-*` に項目がある |  |  |
 | 7 | I-08 `project.md` に版・コマンド・共通部品・禁止事項・判断 D-01〜D-05 がある |  |  |
-| 8 | I-10 `aidlc angular-bindings-check bindings/*.ui-bindings.yaml --coverage` がエラー 0（`x-review` が残っていない）。安全の責任者が確認ダイアログと状態条件を確かめた |  |  |
+| 8 | I-10 `aidlc angular-bindings-check docs/device-gui/bindings/*.ui-bindings.yaml --coverage` がエラー 0（`x-review` が残っていない）。安全の責任者が確認ダイアログと状態条件を確かめた |  |  |
 | 9 | `bash docs/device-gui/ci/device-gui-checks.sh` がエラー 0（P6 の前は `DEVICE_GUI_SPECS=` で） |  |  |
 | 10 | 入力の版を上の表に記録した |  |  |
 

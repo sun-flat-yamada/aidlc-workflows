@@ -33,8 +33,8 @@
 
 ### skills が前提にするもの
 
-- `angular` プラグインが有効な AI-DLC（`aidlc angular-env`・`angular-cases`・`angular-bindings-check`・`angular-device-check`・`angular-openapi-check`・`angular-ui-ids`・`angular-binding-tests`）。無いと検査の手順を飛ばせないため、skills は止まって知らせます。
-- P1 の `device-gui-as-is` は `codebase-atlas` プラグイン（`atlas-graph`・`atlas-citations`・`atlas-coverage`）を前提にします。
+- `angular` プラグインが有効な AI-DLC（`aidlc angular-env`・`angular-cases`・`angular-bindings-check`・`angular-device-check`・`angular-openapi-check`・`angular-ui-ids`・`angular-binding-tests`・`angular-boundary-check`・`angular-as-is-scan`）。無いと検査の手順を飛ばせないため、skills は止まって知らせます。
+- P1 の `device-gui-as-is` は `codebase-atlas` プラグイン（`atlas-graph`・`atlas-citations`・`atlas-coverage`）と `aidlc angular-as-is-scan` を前提にします。
 - 置き場所は [02. インプット §1](02-inputs.ja.md#layout) のとおり（`docs/device-gui/` と `aidlc/spaces/<space>/`）。
 
 ---
@@ -93,14 +93,14 @@ bash <aidlc-fork>/docs/angular/device-gui/kit/install.sh /path/to/your-device-gu
 
 | 工程 | 依頼文 | skills | 検査コマンド・センサー |
 | --- | --- | --- | --- |
-| P0 | P0 | — | `aidlc doctor`・`aidlc angular-env`・（任意）MCP ブリッジの手書き設定（[01 §5](01-environment.ja.md#angular-cli-mcp-bridge)） |
-| P1 | P1 | `device-gui-as-is` | `atlas-graph build/check`・`atlas-citations`・`atlas-coverage` |
+| P0 | P0 | — | `aidlc doctor`・`aidlc angular-env`・（任意）`aidlc angular-mcp --bridge`（[01 §5](01-environment.ja.md#angular-cli-mcp-bridge)） |
+| P1 | P1 | `device-gui-as-is` | `atlas-graph build/check`・`atlas-citations`・`atlas-coverage`・`angular-as-is-scan --check` |
 | P2 | P2 | `device-gui-inputs-ready` ほか下書き・点検 6 つ | `angular-openapi-check <openapi> --review`・`angular-ui-ids <html>`・`angular-bindings-check <対応表> --coverage --review`・`angular-device-check <model> --bindings`・`angular-cases <ケース>`（試し変換）・CI の雛形 `device-gui-checks.sh` |
 | P3 | P3 | — | AI-DLC の標準センサー |
 | P4 | P4 | `device-gui-openapi-review` | `angular-device-check <model>`（契約との突き合わせ） |
 | P5 | P5 | `device-gui-bindings` | `angular-bindings-check`（`--coverage`）・`angular-device-check --bindings`・センサー `angular-ui-bindings` |
 | P6 | P6 | `device-gui-e2e` | `angular-cases`・`angular-device-check --cases`（全 `SAF-*` にケースがあるか）・`angular-binding-tests --cases`（観点の表） |
-| P7 | P7 | `device-gui-angular12-impl`・`device-gui-review` | `ng build`・lint・`ng test`・`angular-binding-tests --specs`（安全の観点がテストにあるか）・センサー `angular-test-integrity`・CI の雛形 |
+| P7 | P7 | `device-gui-angular12-impl`・`device-gui-review` | `ng build`・lint・`ng test`・`angular-boundary-check --base`・`angular-binding-tests --specs`（安全の観点がテストにあるか）・センサー `angular-test-integrity`・CI の雛形 |
 | P8 | P8 | `device-gui-e2e`・`device-gui-review` | センサー `angular-acceptance-gate` |
 | P9 | P9 | `device-gui-simulator` | 実機確認の記録表（人が署名） |
 

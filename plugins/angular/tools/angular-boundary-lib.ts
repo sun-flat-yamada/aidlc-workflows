@@ -79,7 +79,7 @@ export function globToRegExp(glob: string): RegExp {
     else if (c === "?") re += "[^/]";
     else re += c.replace(/[.+^${}()|[\]\\]/g, "\\$&");
   }
-  return new RegExp(`^${re}${g.endsWith("/") || /[*?]/.test(g) ? "" : "(?:/.*)?"}$`);
+  return new RegExp(`^${re}${g.endsWith("/") ? ".*" : /[*?]/.test(g) ? "" : "(?:/.*)?"}$`);
 }
 
 /**

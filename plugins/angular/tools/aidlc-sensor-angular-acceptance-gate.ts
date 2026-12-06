@@ -205,11 +205,17 @@ export function checkCaseFile(file: CaseFile, projectDir: string, knownUiIds: Se
   if (typeof file.casesSha256 !== "string" || sha(JSON.stringify(file.cases ?? [])) !== file.casesSha256) {
     findings.push({ message: `${CASES_FILE} differs from what angular-cases wrote (cases edited after conversion); convert the case file again` });
   }
-  for (const src of Array.isArray(file.sources) ? file.sources : []) {
-    if (typeof src?.file !== "string") continue;
+  const sources = Array.isArray(file.sources) ? file.sources : [];
+  let validSources = 0;
+  for (const src of sources) {
+    if (typeof src?.file !== "string" || typeof src?.sha256 !== "string" || !src.file.trim() || !src.sha256.trim()) continue;
+    validSources++;
     const path = isAbsolute(src.file) ? src.file : join(projectDir, src.file);
     if (!existsSync(path)) findings.push({ message: `case source ${src.file} is missing` });
     else if (sha(readFileSync(path)) !== src.sha256) findings.push({ message: `case source ${src.file} changed since it was converted; convert it again` });
+  }
+  if (cases.length > 0 && validSources === 0) {
+    findings.push({ message: `${CASES_FILE} has no valid case sources; convert the case file again with angular-cases` });
   }
   if (knownUiIds) {
     for (const c of cases) {
@@ -254,26 +260,28 @@ export function main(argv: string[]): void {
   const extra: Finding[] = [];
   let reportTests: ReportTest[] | null = null;
   const projectDir = process.env.AIDLC_PROJECT_DIR ?? process.cwd();
-  if (typeof parsed?.report === "string" && parsed.report.trim()) {
-    const candidates = isAbsolute(parsed.report) ? [parsed.report] : [join(dirname(resultsPath), parsed.report), join(projectDir, parsed.report)];
+  const hasReport = typeof parsed?.report === "string" && parsed.report.trim().length > 0;
+  const selfReportedFinding: Finding = {
+    message: `the test statuses come only from ${RESULTS_FILE}, which the agent writes; run the E2E tests with Playwright's JSON reporter and set "report" to its output, so the gate reads the run itself`,
+  };
+  if (hasReport) {
+    const reportRef = (parsed.report as string).trim();
+    const candidates = isAbsolute(reportRef) ? [reportRef] : [join(dirname(resultsPath), reportRef), join(projectDir, reportRef)];
     const at = candidates.find((p) => existsSync(p));
-    if (!at) extra.push({ message: `the report ${parsed.report} named in ${RESULTS_FILE} is missing` });
+    if (!at) extra.push({ message: `the report ${reportRef} named in ${RESULTS_FILE} is missing` });
     else {
       try {
         reportTests = readPlaywrightReport(JSON.parse(readFileSync(at, "utf-8")));
-        if (!reportTests) extra.push({ message: `${parsed.report} is not a Playwright JSON report (no suites)` });
+        if (!reportTests) extra.push({ message: `${reportRef} is not a Playwright JSON report (no suites)` });
       } catch (err) {
-        extra.push({ message: `${parsed.report} is not valid JSON: ${err instanceof Error ? err.message : String(err)}` });
+        extra.push({ message: `${reportRef} is not valid JSON: ${err instanceof Error ? err.message : String(err)}` });
       }
     }
-  } else if (parsed?.source !== "none") {
-    extra.push({
-      message: `the test statuses come only from ${RESULTS_FILE}, which the agent writes; run the E2E tests with Playwright's JSON reporter and set "report" to its output, so the gate reads the run itself`,
-    });
   }
   if (reportTests) parsed = { ...parsed, tests: reportTests.map((t) => ({ title: t.title, status: t.status })) };
   const casesPath = join(dirname(flags.outputPath), CASES_FILE);
   if (!existsSync(casesPath)) {
+    if (!hasReport && parsed?.source !== "none") extra.push(selfReportedFinding);
     const verdict = evaluate(parsed ?? {});
     const findings = [...extra, ...verdict.findings];
     process.stdout.write(`${JSON.stringify(result(findings, verdict.cases, verdict.passed))}\n`);
@@ -290,7 +298,11 @@ export function main(argv: string[]): void {
   const record = recordOf(flags.outputPath);
   const tables = record ? allRecordUiIds(record, projectDir) : { ids: new Set<string>(), tables: 0 };
   const checked = checkCaseFile(caseFile ?? {}, projectDir, tables.tables > 0 ? tables.ids : null);
-  const verdict = evaluate({ ...(parsed ?? {}), cases: checked.ids, source: parsed?.source ?? CASES_FILE });
+  if (checked.ids.length > 0 && parsed?.source === "none") {
+    extra.push({ message: `${CASES_FILE} lists ${checked.ids.length} acceptance case(s), so "source": "none" cannot be used` });
+  }
+  if (!hasReport && (checked.ids.length > 0 || parsed?.source !== "none")) extra.push(selfReportedFinding);
+  const verdict = evaluate({ ...(parsed ?? {}), cases: checked.ids, source: checked.ids.length > 0 ? CASES_FILE : (parsed?.source ?? CASES_FILE) });
   const findings = [...extra, ...checked.findings, ...verdict.findings, ...(reportTests ? checkVerified(caseFile ?? {}, reportTests) : [])];
   process.stdout.write(`${JSON.stringify(result(findings, verdict.cases, verdict.passed))}\n`);
 }

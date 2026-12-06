@@ -29,8 +29,10 @@ function installed(relativePath: string): Check {
 const checks: Check[] = [
   installed("sensors/aidlc-angular-test-integrity.md"),
   installed("sensors/aidlc-angular-acceptance-gate.md"),
+  installed("sensors/aidlc-angular-ui-bindings.md"),
   installed("tools/aidlc-sensor-angular-test-integrity.ts"),
   installed("tools/aidlc-sensor-angular-acceptance-gate.ts"),
+  installed("tools/aidlc-sensor-angular-ui-bindings.ts"),
 ];
 
 const target = configTarget(harnessDir);

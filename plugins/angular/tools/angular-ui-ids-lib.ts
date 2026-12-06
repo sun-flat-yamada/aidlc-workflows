@@ -399,7 +399,6 @@ export function applyMap(html: string, map: IdMap): ApplyResult {
       continue;
     }
     const ranked = all
-      .filter((el) => !taken.has(el))
       .map((el) => ({ el, s: score(want.loc, now.get(el) as Locator) }))
       .filter((x) => x.s >= MIN_SCORE)
       .sort((x, y) => y.s - x.s || x.el.n - y.el.n);
@@ -408,8 +407,13 @@ export function applyMap(html: string, map: IdMap): ApplyResult {
   // Best matches first, so a clear match is not taken by a weaker one.
   pending.sort((x, y) => (y.ranked[0]?.s ?? -1) - (x.ranked[0]?.s ?? -1));
   for (const { want, ranked } of pending) {
-    const free = ranked.filter((x) => !taken.has(x.el));
     const label = want.id ?? `ignore "${want.loc.text || want.loc.tag}"`;
+    const best = ranked[0];
+    if (want.id && best?.el.attrs.has("data-ui-id")) {
+      result.conflicts.push({ id: want.id, message: `the best match ${describe(best.el)} already carries data-ui-id="${best.el.attrs.get("data-ui-id")}"` });
+      continue;
+    }
+    const free = ranked.filter((x) => !taken.has(x.el));
     if (free.length === 0) {
       if (want.id) {
         const blocked = ranked.find((x) => x.el.attrs.has("data-ui-id"));
