@@ -49,11 +49,15 @@ export const QUESTION_SHOWN = "QUESTION_SHOWN";
 // has the agent ask for.
 
 // The engine's own asks other than the code plan question: one is the open
-// step at a time, so a newer one, or another step, takes its place.
+// step at a time, so a newer one, or another step, takes its place. The last
+// row is teams building their Units as work of their own, and the one offer to
+// write repos.json.
 export const ENGINE_ASK_TYPES: ReadonlySet<string> = new Set([
   "scope-confirm", "compose-offer", "intent-pick", "unit-paused", "new-work-routing", "project-type",
   "construction-staffing", "repo-scope", "units-repos", "unit-plan-change", "guard-recovery", "unit-claim",
   "legacy-plan-approval-recovery", "team-handover",
+  "repos-manifest", "unit-take", "unit-push", "unit-amend", "unit-signoff",
+  "unit-turned-down", "unit-propose", "unit-move-onto", "unit-main-moved", "unit-to-fork", "unit-clone", "lead-plan-change",
 ]);
 
 // The questions a stage asks of its own (logged by the agent); they stay listed
@@ -78,6 +82,9 @@ export function questionShows(parts: ReadonlyArray<string | null | undefined>): 
  * section by its heading), over the entry as the person sees it with every
  * `[Answer]:` line blanked: an answer written in, by them or the agent, and a
  * clone's Windows line endings change nothing; an edit to the question does.
+ * The claim-sources check compares this output with what the record holds for
+ * the reply that accepted Intent Capture's assumptions, so a change to what it
+ * digests makes every accepted list read as changed.
  */
 export function questionEntryDigests(content: string): Record<string, string> {
   const lines = visibleMarkdownLines(content, { preserveIndentedCode: true });
@@ -275,9 +282,24 @@ export function openSlotQuestionId(projectDir: string, slot: { type: string; sta
   return null;
 }
 
+/**
+ * Whether a row since `since` answers the engine question of `type`, by the
+ * ledger's own closing rule (answered): a message sent after it no longer
+ * replies to that question. False when nothing answers it, or on a read error.
+ */
+export function engineAskAnsweredSince(projectDir: string, type: string, since: string): boolean {
+  try {
+    const entry: LedgerEntry = { id: "", type, stage: null, unit: null, askedAt: since, shownIn: {} };
+    return readAuditShardEvents(projectDir).some((row) =>
+      row.timestamp >= since && answered(row.event, blockFields(row.block))?.(entry) === true);
+  } catch {
+    return false;
+  }
+}
+
 function blockFields(block: string): Record<string, string> {
   const fields: Record<string, string> = {};
-  for (const name of ["Stage", "Unit", "Checkpoint"]) {
+  for (const name of ["Stage", "Unit", "Checkpoint", QUESTION_TYPE_FIELD]) {
     const value = auditBlockField(block, name);
     if (value !== null) fields[name] = value;
   }
@@ -476,6 +498,10 @@ function answered(event: string, fields: Record<string, string>): ((entry: Ledge
     case "SUMMARY_CONFIRMATION_RECORDED":
       return typed(["summary-confirmation"]);
     case "QUESTION_ANSWERED": {
+      // The engine's own question, answered by the command it handed out (a
+      // sign-off, an answer to a team's proposed change): the row names its type.
+      const asked = fields[QUESTION_TYPE_FIELD];
+      if (checkpoint === undefined && asked !== undefined && ENGINE_ASK_TYPES.has(asked)) return (entry) => entry.type === asked;
       const type = checkpoint === undefined ? undefined : CHECKPOINT_TYPES[checkpoint];
       return type === undefined ? null : typed([type]);
     }

@@ -124,11 +124,11 @@ const BLOCK = [
 ];
 
 // What the lead reads with the first team step, and when the rhythm holds.
-const APPROVALS_LINE = "Each team will approve its Unit after every stage. Do you want them to approve once at the " +
+const APPROVALS_LINE = "Whoever builds a Unit will approve it after every stage. Do you want them to approve once at the " +
   "end of each Unit instead? I'd keep after every stage, so a wrong turn is caught at the stage where it happens.";
 const RHYTHM_STAYS_PER_STAGE = "The Units are already being approved after every stage, so that stays for this " +
   "work. Carry on with `/aidlc`.";
-const OWNERSHIP_STAYS = "The teams are already building their Units, so they keep them for this work. Carry on " +
+const OWNERSHIP_STAYS = "Units of this work are already being built, so they stay with whoever is building them. Carry on " +
   "with `/aidlc`.";
 
 const tempDirs: string[] = [];
@@ -478,6 +478,25 @@ describe("t324 team-owned unit progress and per-unit gates", () => {
     expect(Object.values(model.stageStates)).not.toContain("completed");
   });
 
+  test("a Unit a solo walk built before teams reads done only at a home of the build-out, never in main's one-repo flow", () => {
+    const soloBuiltThenTeams = (home: boolean): string => {
+      const proj = seedProject({ ownership: "team" }, ["alpha", "beta"]);
+      if (home) writeFileSync(seededStateFile(proj), state(proj).replace("- **Unit Ownership**: team\n", "- **Unit Ownership**: team\n- **Home Location**: local\n"));
+      appendAuditEntry("UNIT_STARTED", { Unit: "alpha" }, proj);
+      appendAuditEntry("UNIT_COMPLETED", { Stage: "code-generation", Unit: "alpha" }, proj);
+      appendAuditEntry("GATE_APPROVED", { Stage: "code-generation", Unit: "alpha", "User Input": "Approve" }, proj);
+      appendAuditEntry("UNIT_OWNERSHIP_SET", { Mode: "team" }, proj);
+      return proj;
+    };
+    // Main's flow (no Home Location) derives what main derives: nothing merged, no merge column.
+    const mains = soloBuiltThenTeams(false);
+    const model = deriveTeamUnitProgressModel(mains, state(mains));
+    expect([...model.mergedUnits]).toEqual([]);
+    expect(model.section).not.toContain("| merged |");
+    const atHome = soloBuiltThenTeams(true);
+    expect([...deriveTeamUnitProgressModel(atHome, state(atHome)).mergedUnits]).toEqual(["alpha"]);
+  });
+
   const dormantStates: Array<{
     name: string;
     cover: (proj: string) => void;
@@ -602,8 +621,11 @@ describe("t324 team-owned unit progress and per-unit gates", () => {
   // A `next` before a done Unit's completion receipt (a resume, a second chat)
   // got the stage body back, so the Unit started over. The team route names
   // the step the Unit still owes, as the solo routes do.
+  // The tool and its arguments of each command a step names, the launch (with or without the copy launch's two Bun
+  // options) cut.
   const named = (step: Directive): string[] =>
-    [...String(step.message).matchAll(/`([^`]+)`/g)].map((match) => match[1].replace(/^bun \S*aidlc-(\w+)\.ts /, "$1 "));
+    [...String(step.message).matchAll(/`([^`]+)`/g)]
+      .map((match) => match[1].replace(/^bun (?:--config=\S+ --no-env-file )?\S*aidlc-(\w+)\.ts /, "$1 "));
 
   test("a Unit written and reviewed, with no completion receipt, is named its receipt, then its gate", () => {
     const proj = seedProject({ ownership: "team" });
@@ -1654,8 +1676,8 @@ describe("t324 team-owned unit progress and per-unit gates", () => {
 
     const result = runState(proj, ["set-unit-ownership", "team"]);
     expect(result.rc).not.toBe(0);
-    expect(result.out).toContain("This work spans 2 repos, so this session builds its Units: teams each owning a " +
-      "Unit is not available yet for work across repos. Carry on with `/aidlc`.");
+    expect(result.out).toContain("This work spans 2 repos and this workspace is not a git repository, so this " +
+      "session builds its Units: to leave them open for a person or a team to take, put the workspace in git first. Carry on with `/aidlc`.");
     expect(state(proj)).toBe(stateBefore);
     expect(readAllAuditShards(proj)).toContain("**Event**: ERROR_LOGGED");
     expect(readAllAuditShards(proj)).not.toContain(

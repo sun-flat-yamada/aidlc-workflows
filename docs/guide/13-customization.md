@@ -284,8 +284,8 @@ for where it is set.
 Apart from plan approval, which is the approval it names, these switches do
 not remove approval gates, human-turn authority, audit, or team cross-unit
 write protection. Classic turns off
-walking-skeleton ceremony and caps gated-flow reviews at advisory; explicit autonomy retains
-the single pre-merge review.
+walking-skeleton ceremony and caps gated-flow reviews at advisory; reviews of Units a swarm
+builds keep the stage's own class.
 
 An isolated `--single` attempt uses its selected scope's policy rather than
 the main intent's ceremony overrides. That scope is recorded on the synthetic
@@ -387,9 +387,17 @@ Guard Policy is one setting with three values, `strict`, `relaxed`, and `off`. I
 - `strict` reopens the approval. The run stops with one plain sentence naming what changed and asks you again. When your confirmation is current and only a document the agent saved before it has not been saved again, and nothing has reviewed it yet, the agent saves it again first and asks you only if that does not clear it.
 - `relaxed` and `off` keep going. The change is recorded once in the audit trail as a `CHANGE_ACCEPTED` row, you hear one line about it, and the run continues. Nothing is deleted: the approval and its evidence stay exactly as they were.
 
-Other code moving after you approved a code plan (a `git pull`, another Unit landing) never asks again, on any value, with one exception below: approving a plan is about the plan and its test instructions. The build continues, you hear which files moved (for example `2 files changed since this plan was approved: src/api.ts, src/db.ts. Building auth now.`), and a `CHANGE_ACCEPTED` row records it. An AI-DLC update you took is not your change: its files are never named, and when they are all that moved, nothing is said or recorded and a build of Units in parallel starts without asking you to commit them.
+Other code moving after you approved a code plan (a `git pull`, another Unit landing) never asks again, on any value, with one exception below: approving a plan is about the plan and its test instructions. The build continues, you hear which files moved (for example `2 files changed since this plan was approved: src/api.ts, src/db.ts. Building auth now.`), and a `CHANGE_ACCEPTED` row records it. An AI-DLC update you took is not your change: its files are never named, and when they are all that moved, nothing is said or recorded and a build of Units in parallel starts without asking you to commit them. In a build of Units in parallel, neither is a file Git ignores and does not track (a `.env`): when AI-DLC can tell that only such files and AI-DLC's own moved, nothing is said.
 
-The exception is a build of Units in parallel under `strict`. A change in the project after Code Generation started that is not a Unit's own landing, an AI-DLC update or a file Git ignores and does not track (your edit or commit, a `git pull`) stops the next Unit from landing; under `relaxed` and `off` the Unit lands with the change kept, and one line says so. If the change came after you approved the plan, `strict` also asks you to approve the plan again before the Units are set up, and approving again does not lift the stop at the landing. To go on, undo the change and tell the agent to carry on, or set Guard Policy `relaxed` for this piece of work (`/aidlc --guard-policy relaxed`) and the Unit lands with it kept. Where your team locked `strict` in memory, that switch is refused with a line naming the file, so undoing the change is the way on there.
+The exception is a build of Units in parallel under `strict`. A change in the project after Code Generation started that is not a Unit's own landing, an AI-DLC update or a file Git ignores and does not track (your edit or commit, a `git pull`) stops the next Unit from landing; under `relaxed` and `off` the Unit lands with the change kept, and one line says so. If the change came after you approved the plan, `strict` also asks you to approve the plan again before the Units are set up, and approving again does not lift the stop at the landing. To go on, undo the change and tell the agent to carry on, or set Guard Policy `relaxed` for this piece of work (`/aidlc --guard-policy relaxed`) and the Unit lands with it kept. Where your team locked `strict` in memory, that switch is refused with a line naming the file, so undoing the change is the way on there. On a teammate's machine or a fresh clone, AI-DLC may be missing its own snapshot of your project (it takes one before Code Generation starts and as each Unit lands, and keeps it on the machine that took it), and then it cannot always tell whether anything else changed. That never stops a Unit from landing or Code Generation from being approved, on any Guard Policy value: one line says when it carried on without that check. Nor does it ask you to approve a plan again there: it reads what the last Unit's landing left from that landing's commit and asks only when your own files changed since, and where nothing can tell (the first batch, or a clone without that commit) it builds as a build that is not in parallel does.
+
+**When the owner of a shared plan amends an input.** A change a team proposed
+to a shared input (a contract summary, the requirements) that the lead
+approved is not a stale approval on any value. The lead's project's stages
+that used it are recorded as current with a
+`SHARED_INPUT_AMENDED` row, and each team building with it hears one line from
+the amendment itself, with the offer to redo a stage that used it, on
+`strict`, `relaxed` and `off` alike. Nobody is asked to approve again.
 
 **How hard the fences hold.** `strict` leaves all five fences up. `relaxed` lowers plan re-approval and review freeze. `off` lowers those two plus state transition and reviewer read scope. No value lowers human presence or claimed-checkout Unit write ownership. A lowered fence still writes an audit row every time it lets something through. No value softens your team's blocking checks either: a check set to `blocking` stops its gate or Unit checkpoint under `strict`, `relaxed` and `off` alike, and only your Override there, or switching the checks off for the piece of work, lets the work past it.
 
@@ -473,7 +481,7 @@ What counts as typing the switch: a message that begins with `/aidlc` (or `$aidl
 
 Direct `intent create --guard-policy relaxed|off` from chat is refused when the value is below the selected scope's default (`relaxed` on an `off` scope is a raise and applies): create the piece of work, and the agent runs the setter when you ask for the lower value. A value you typed before the work existed, or with the new work, is recorded as `set by you` for the work you asked for. Direct `scope change --guard-policy relaxed|off` follows the same lowering rule as `config-change`; a lower scope default applies when the person asked for the scope change; any other scope change keeps the running workflow's stricter value and says so in one line. `AIDLC_UNATTENDED=1` suppresses prompt-time application and refuses CLI lowering. After memory-strict and unattended checks, a CLI setter lowers without the person's prompt only when you typed it at your own terminal (your own act), or when `fenceKeyBypassed` recognizes the fixture or harness-launch presence bypass, not an inline environment assignment. The session-start hook keeps its `presence-bypass-<session>` stamp in the Plan Approval runtime directory for an attended harness launched with `AIDLC_SKIP_HUMAN_PRESENCE_GUARD=1`.
 
-Model tools cannot invoke hooks or write `aidlc/.aidlc-sessions/` or any `.aidlc-plan-approval/` or `<record>/.aidlc-engine/gate-words/` directory, as enforced by the [state-transition guard](../reference/06-hooks-and-tools.md#pretooluse-aidlc-state-transition-guardts).
+Model tools cannot invoke hooks or write `aidlc/.aidlc-engine/sessions/` or any `.aidlc-plan-approval/` or `<record>/.aidlc-engine/gate-words/` directory, as enforced by the [state-transition guard](../reference/06-hooks-and-tools.md#pretooluse-aidlc-state-transition-guardts).
 
 If a memory file holds Guard Policy strict, `/aidlc config set guard.<fence> off` is refused with a sentence naming that file; edit its `Mode: strict` line to change it for everyone on the repo. Turning a fence `on` remains allowed.
 
@@ -586,7 +594,7 @@ AI-DLC's value is:
 ```json
 "statusLine": {
   "type": "command",
-  "command": "bun \"$CLAUDE_PROJECT_DIR/.claude/tools/aidlc.ts\" engine statusline"
+  "command": "bun \"--config=$CLAUDE_PROJECT_DIR/.claude/tools/aidlc-bunfig.toml\" --no-env-file \"$CLAUDE_PROJECT_DIR/.claude/tools/aidlc.ts\" engine statusline"
 }
 ```
 

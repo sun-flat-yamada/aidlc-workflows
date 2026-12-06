@@ -47,8 +47,11 @@ export function exactCodexUtilityArgv(command: string): string[] | null {
     }
     words.push(word);
   }
-  if (words[0] !== "bun" || !CODEX_TOOL.test(words[1] ?? "")) return null;
-  return words.slice(2);
+  if (words[0] !== "bun") return null;
+  // The copy launch's two Bun options, its config file beside the tool's.
+  const at = /^--config=(?:\.\/)?(?:\/[^\s'"]*\/)?\.codex\/tools\/aidlc-bunfig\.toml$/.test(words[1] ?? "") && words[2] === "--no-env-file" ? 3 : 1;
+  if (!CODEX_TOOL.test(words[at] ?? "")) return null;
+  return words.slice(at + 1);
 }
 
 /** Codex can omit aggregated_output even when the CLI wrote its summary.
@@ -105,7 +108,7 @@ export function expectSpaceInclude(root: string, space: string): void {
   expect(readFileSync(join(root, "aidlc", "active-space"), "utf-8").trim()).toBe(space);
   // The engine's copy every harness include reads holds this space's memory
   // files, each behind one line that names the file to edit.
-  expect(readFileSync(join(root, "aidlc", "active-memory", "org.md"), "utf-8"))
+  expect(readFileSync(join(root, "aidlc", ".aidlc-engine", "active-memory", "org.md"), "utf-8"))
     .toBe(`${copyHeader(space, "org.md")}${readFileSync(join(root, "aidlc", "spaces", space, "memory", "org.md"), "utf-8")}`);
 }
 

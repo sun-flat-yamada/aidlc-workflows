@@ -10,10 +10,6 @@ AIDLC_AGENT_KEYS
 AIDLC_ROOT_SETTINGS_FILES
 AIDLC_SENSOR_CACHE_GLOBS
 AIDLC_SHELL_PATHS
-ANSWER_MODE_FIELD
-ANSWER_MODE_LABELS
-ANSWER_MODE_OTHERS
-ANSWER_MODE_QUESTION_KIND
 ANSWER_SOURCE_ON_INSTRUCTION
 ANSWER_TEXT_DIR
 ANSWER_TEXT_MAX_BYTES
@@ -39,7 +35,6 @@ ActiveDirectiveResume
 ActiveDirectiveTarget
 ActiveDirectiveWriteResult
 AgentMetadata
-AnswerModeChoice
 ApprovedPlanCopy
 AttemptFrontierView
 AttemptView
@@ -89,7 +84,6 @@ CONSTRUCTION_STAFFING_ASK
 CREATION_RECEIPT_FILE
 CURRENT_FINGERPRINTS
 CURRENT_SESSION_FILE
-CURRENT_STATE_VERSION
 CeremonyKey
 CeremonyPolicy
 CeremonyResolution
@@ -109,9 +103,6 @@ CopilotCommandClaim
 CopilotDirectiveMetadata
 CopilotStopEvidence
 CreatedIntent
-DECISION_CLOSING_EVENTS
-DECISION_GATE_ANSWER_EVENTS
-DECISION_PAIRING_EVENTS
 DEPTH_VALUES
 DOCTOR_EXPORT_FLAGS
 DOCTOR_RUN_AUDIT_EVENTS
@@ -137,7 +128,6 @@ FenceSetting
 FilesystemSourceIdentity
 FlatMigrationResult
 FreshReviewReceipts
-GATE_ANSWERED_DECISION_CHECKPOINTS
 GATE_FIXED_SECONDS
 GATE_NOTE_SECONDS
 GATE_REPOS_PER_SECOND
@@ -295,10 +285,8 @@ OpenReviewRequest
 OrchestratorVerb
 OrderedPipelineEvidenceEvent
 OwedPipelineLinks
-PENDING_PERSON_LINES_MAX_AGE_MS
 PERSONS_WORDS
 PERSON_CHECK_SWITCH_VALUES
-PERSON_LINES_SAID_MAX
 PERSON_TEXT_FIELDS
 PER_UNIT_FOR_EACH
 PHASES
@@ -317,8 +305,6 @@ PROTECTED_RESPONSE_WORDS_MAX_CHARS
 PackageJson
 PackedGitObjectLocation
 PairedReviewCompletion
-PendingPersonLine
-PendingPersonLines
 PendingReviewProgress
 PendingReviewRequestStatus
 PersonsWords
@@ -349,7 +335,6 @@ ProjectDescriptionAuthority
 ProtectedQuestion
 ProtectedReply
 ProtectedResponse
-QUESTION_KIND_FIELD
 QUESTION_TURN_REPLY
 RAW_FINGERPRINTS
 READ_ONLY_FLAGS
@@ -359,7 +344,6 @@ REPOSITORY_ANALYSIS_MINUTES
 REPO_BASELINE_ADDITION_FIELD
 REPO_NAME_REGEX
 REPO_SCOPE_ASK
-REQUEST_TEXT_DIR
 RESERVED_RECORD_NAMES
 RESERVED_RECORD_NAME_LIST
 RETIRED_NEXT_FLAGS
@@ -389,7 +373,6 @@ ReScope
 ReScopeParse
 ReadUnitSourceManifestOptions
 ReadUnitSourceManifestResult
-RecordedAnswerMode
 RecordedSourceCheckout
 RegisteredPhysicalSourceResolution
 RenderedReviewAuthority
@@ -473,12 +456,9 @@ SourceSnapshotIndexShape
 SourceSymlinkResolution
 SourceSymlinkTargetMode
 SourceWalkTestHooks
-SpaceInfo
 StableArtifactStat
-StageAnswerMode
 StageEntry
 StaleReviewProgress
-StateVersionClassification
 SummaryAuthorization
 SummaryConfirmationEvidence
 SummaryConfirmationStage
@@ -568,7 +548,6 @@ activeDirectiveStorageDir
 activeSummaryAuthorizationForRecordPath
 activeUnitCheckpoint
 activeWorkflowDescriptions
-addPendingPersonLines
 addReachesPassedOver
 addedStagesPassedOver
 advanceContinuationCursor
@@ -584,8 +563,6 @@ aidlcRootSettingsExcluded
 allowMainCheckoutChangeCommand
 ambiguousWorkspaceRecordDirs
 annotateSubagentInflight
-answerModeFromReply
-answerModeStageStartedFields
 answeredBeforeShownStep
 anyIntentRecordExists
 apostropheIsLetter
@@ -638,7 +615,6 @@ boxPicksAddANote
 candidateAttemptEventMatches
 candidateReviewCoverageProjection
 canonicalEngineCommand
-carryPendingPersonLines
 ceremonyOffList
 ceremonyPolicyValues
 changeAlreadyAccepted
@@ -662,7 +638,6 @@ claimPayloadAtTip
 claimRegistryRemote
 claimRegistryTips
 classifyRuntimeCompileCommand
-classifyStateVersion
 classifyTerminalCommand
 claudeQueuedMessageOrigin
 claudeTranscriptOrigin
@@ -762,7 +737,6 @@ cursorPastStage
 dateStamp
 decideFence
 decideGuard
-decisionAnsweredBy
 decisionWaitsOnPerson
 declaredProjectType
 decodeHarnessPlainText
@@ -776,7 +750,6 @@ discardSubagentInflight
 discoverSiblingRepos
 dispatchStep
 docsDir
-docsRoot
 documentExtractors
 documentInputRequestFilePath
 dropLegacyPoisonNamingFreshAuthority
@@ -796,7 +769,6 @@ engineAskMark
 engineAskMarkPath
 engineAskPassedOver
 engineCommandHarnessPattern
-engineDir
 engineErrorRelayLine
 engineErrorRelayMessage
 engineErrorRelayText
@@ -957,12 +929,10 @@ humanActedSinceLastAnswer
 humanAuthorityState
 humanPresenceGuardDisabled
 humanRepliedSinceGate
-humanTurnMarkerPath
 humanTurnState
 identityScopedUnitPath
 ignoredPathClaimable
 ignoredSourceClaimReason
-inertPath
 inspectArtifactPath
 inspectContinuationCursor
 installPlanApprovalLegacyOffer
@@ -981,7 +951,6 @@ invalidateActiveDirectiveDelivery
 invalidateLiveClaimPayloadCache
 isAidlcAgentFile
 isAidlcSensorCachePath
-isAnswerModeDecision
 isAssumptionConfirmationDecision
 isAutonomousConstructionDecision
 isAutonomousConstructionGate
@@ -1069,7 +1038,6 @@ latestMainWorkflowStageRunFloorForProject
 latestMainWorkflowStageRunFloorFromRows
 latestMainWorkflowStageStarted
 latestPipelineLinkArtifactMtime
-latestRecordedAnswerMode
 latestReplyAfter
 latestReviewRecordRefs
 latestReviewerRowAfter
@@ -1094,7 +1062,6 @@ legacyWorkspaceSourceAliases
 lifecycleResetRemedies
 linkTargetListingRel
 listField
-listSpaces
 listUnlistedIntentRecord
 literalEngineCommand
 literalOrchestrateVerb
@@ -1123,8 +1090,6 @@ mapOfListsField
 markEngineTouch
 markHumanTurn
 markKiroIdeLegacyPlanApprovalHost
-markPersonLineHeardThisTurn
-markPersonLinesHeard
 markProtectedQuestionReplied
 markSelectedWork
 markStageWorkLogged
@@ -1162,14 +1127,12 @@ nextFlagLacksValue
 nextFlagShape
 nextInScopeStage
 nextLineFlags
-nextOpenDecision
 nextReviewStepFor
 nextStageClaimSha256
 nextStageInvocation
 nextTokenKind
 noReviewerFinishedSinceReview
 noReviewerNotice
-normalizeDriveLetter
 normalizeGenerationPath
 normalizeGitObjectId
 normalizeGuardRecoveryText
@@ -1197,7 +1160,6 @@ openPendingDecision
 openPlanApprovalAsk
 openReviewRequests
 openUnitCheckpoints
-optionsList
 orderedPipelineEvidenceEvents
 otherOpenWorkClaims
 otherRepos
@@ -1250,8 +1212,6 @@ pausedBySelection
 pausedLine
 pausedPlugins
 pendingGuardRecoveryAsk
-pendingPersonLines
-pendingPersonLinesPath
 pendingRequestCurrency
 pendingReviewRequestStatus
 personAskedForThisLowering
@@ -1259,15 +1219,12 @@ personAskedSinceGate
 personAtOwnTerminal
 personCheckSwitchAllowed
 personCommandedSinceGateShown
-personLineHeard
-personLineHeardThisTurn
 personMayApproveOverUnfinishedReview
 personRepliedAfter
 personRepliedSinceGateShown
 personRepliedSincePresentation
 personSaidProjectType
 personSpokeSinceReviewRequest
-personTurnAndWork
 personsGateReply
 personsWordsKept
 personsWordsText
@@ -1356,7 +1313,6 @@ readListedIntents
 readNextLine
 readNextTokens
 readOrchestratorLauncherOptions
-readPendingPersonLines
 readPlanApprovalChallenge
 readPlanApprovalLegacyOffer
 readPlanApprovalLegacyRecoveryChallenge
@@ -1490,7 +1446,6 @@ resolveProjectFlag
 resolveReviewClass
 resolveSourceSymlinkTarget
 resolveStage
-resolveStageAnswerMode
 resolveUniqueIntentDir
 restartStageRemedy
 restrictSourceListing
@@ -1772,7 +1727,6 @@ transposeScopeGridForMapping
 treeGeneration
 turnEndIsOpen
 turnEndMarkerPath
-turnKeyedPersonLine
 turnMarkerStat
 turnMarkersShowConversational
 turnSinceGateShown
@@ -1814,7 +1768,6 @@ unitStepInProgress
 unitStepRedoClears
 unitTeams
 unitsBlockRepair
-unitsRepoChange
 unitsRepoChangeAcceptance
 unitsRepoChangeLine
 unitsRepoChangeQuestion
@@ -1910,7 +1863,6 @@ writeGuardAgentContext
 writeGuardStoodAside
 writeHookStatusFile
 writeIntentRegistry
-writePendingPersonLines
 writePlanApprovalChallenge
 writePlanApprovalLegacyOffer
 writePlanApprovalLegacyRecoveryChallenge
