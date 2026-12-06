@@ -117,7 +117,7 @@ export function minVersion(range: string): Version | null {
 // ------------------------------------------------- Angular compatibility table
 
 // Node.js and TypeScript ranges per Angular major, from angular.dev's "Version
-// compatibility" reference, checked through Angular 21. This is the first
+// compatibility" reference, checked through Angular 22. This is the first
 // source: the packages' own `engines` fields leave the top open (Angular 12's
 // says "^12.14.1 || >=14.0.0", yet it does not build on Node 17+), so they are
 // used only for a major the table does not know.
@@ -132,18 +132,23 @@ export const NODE_BY_ANGULAR: Record<number, { node: string; typescript: string 
   19: { node: "^18.19.1 || ^20.11.1 || ^22.0.0", typescript: ">=5.5.0 <5.9.0" },
   20: { node: "^20.19.0 || ^22.12.0 || ^24.0.0", typescript: ">=5.8.0 <6.0.0" },
   21: { node: "^20.19.0 || ^22.12.0 || ^24.0.0", typescript: ">=5.9.0 <6.0.0" },
+  22: { node: "^22.22.3 || ^24.15.0 || >=26.0.0", typescript: ">=5.9.0 <6.1.0" },
 };
 
 // Angular APIs the house rules name, with the first version where a project
 // should use them (stable, or the release that completed the set).
 export const FEATURES: { id: string; since: Version; use: string; before: string }[] = [
   { id: "inject", since: [14, 0, 0], use: "`inject()`", before: "constructor injection" },
+  { id: "typedForms", since: [14, 0, 0], use: "typed Reactive Forms (`FormControl<T>`, `NonNullableFormBuilder`)", before: "untyped `FormGroup` / `FormControl`" },
   { id: "standalone", since: [15, 0, 0], use: "standalone components", before: "components declared in an `NgModule`" },
   { id: "loadComponent", since: [15, 0, 0], use: "routes with `loadComponent`", before: "lazy routes with `loadChildren` to an `NgModule`" },
   { id: "provideHttpClient", since: [15, 0, 0], use: "`provideHttpClient()` / `provideHttpClientTesting()`", before: "`HttpClientModule` / `HttpClientTestingModule`" },
+  { id: "takeUntilDestroyed", since: [16, 0, 0], use: "`takeUntilDestroyed()` / `DestroyRef`", before: "manual `Subject` + `takeUntil(this.destroy$)` in `ngOnDestroy`" },
+  { id: "rxjsInterop", since: [16, 0, 0], use: "`toSignal()` / `toObservable()` (`@angular/core/rxjs-interop`)", before: "manual subscriptions or the `async` pipe" },
   { id: "signals", since: [17, 0, 0], use: "`signal` / `computed` for state", before: "component fields, RxJS `BehaviorSubject` and the `async` pipe" },
   { id: "controlFlow", since: [17, 0, 0], use: "built-in control flow (`@if`, `@for` with `track`)", before: "`*ngIf` / `*ngFor` with `trackBy`" },
-  { id: "signalIO", since: [17, 3, 0], use: "`input()` / `output()` functions", before: "`@Input()` / `@Output()` decorators" },
+  { id: "signalIO", since: [19, 0, 0], use: "`input()` / `output()` functions (stable from 19.0; developer preview in 17.3–18)", before: "`@Input()` / `@Output()` decorators" },
+  { id: "standaloneDefault", since: [19, 0, 0], use: "omit `standalone: true` (default since Angular 19)", before: "explicit `standalone: true` on standalone components" },
 ];
 
 // LTS codenames nvm accepts in .nvmrc ("lts/fermium").
@@ -363,15 +368,27 @@ export function inspect(projectDir: string, options: EnvOptions = {}): AngularEn
   } else if (testBuilder) {
     unit = testBuilder;
     unitCmd = "npx ng test (add the coverage flag this builder takes)";
+  } else if ("vitest" in deps || "@analogjs/vitest-angular" in deps) {
+    unit = "Vitest (outside the Angular CLI)";
+    unitCmd = "npx vitest run --coverage";
   } else if ("jest" in deps) {
     unit = "Jest (outside the Angular CLI)";
     unitCmd = "npx jest --coverage";
   }
 
+  const hasPlaywrightConfig = [
+    "playwright.config.ts",
+    "playwright.config.js",
+    "playwright.config.mjs",
+    join("acceptance", "playwright.config.ts"),
+    join("acceptance", "playwright.config.js"),
+    join("acceptance", "playwright.config.mjs"),
+  ].some((p) => existsSync(join(projectDir, p)));
+
   let e2e = "none configured";
   if (e2eBuilder?.includes("protractor")) e2e = "Protractor (deprecated since Angular 12; keep it, do not migrate inside a feature)";
   else if (e2eBuilder?.includes("cypress") || "cypress" in deps) e2e = "Cypress";
-  else if ("@playwright/test" in deps || existsSync(join(projectDir, "playwright.config.ts"))) e2e = "Playwright";
+  else if ("@playwright/test" in deps || hasPlaywrightConfig) e2e = "Playwright";
   else if (e2eBuilder) e2e = e2eBuilder;
 
   let lint = "none configured";
@@ -394,7 +411,7 @@ export function inspect(projectDir: string, options: EnvOptions = {}): AngularEn
   }));
 
   return {
-    angularWorkspace: angularJson !== null,
+    angularWorkspace: angularJson !== null || existsSync(join(projectDir, "nx.json")),
     angular: { version: angularVersion ? (installedVersion ?? formatVersion(angularVersion)) : null, major, source },
     typescript: { version: tsVersion, required: tsRequired, fits: tsFits },
     node: { required, requiredSource, pins, onPath, onPathFits, recommended },

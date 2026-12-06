@@ -38,7 +38,9 @@ function say(line: string): void {
   process.stdout.write(`${line}\n`);
 }
 
-function snippet(entry: ServerEntry): string {
+function snippet(entry: ServerEntry, kind?: ConfigTarget["kind"]): string {
+  if (kind === "json-servers") return JSON.stringify({ servers: { [SERVER_NAME]: { type: "stdio", ...entry } } }, null, 2);
+  if (kind === "opencode-json") return JSON.stringify({ mcp: { [SERVER_NAME]: { type: "local", command: [entry.command, ...entry.args] } } }, null, 2);
   return JSON.stringify({ mcpServers: { [SERVER_NAME]: entry } }, null, 2);
 }
 
@@ -48,16 +50,24 @@ function writeEntry(projectDir: string, target: ConfigTarget, entry: ServerEntry
   if (target.kind === "codex-toml") {
     const current = existsSync(file) ? readFileSync(file, "utf-8") : "";
     const table = codexTable(current);
+    const eol = current.includes("\r\n") ? "\r\n" : "\n";
+    const block = codexBlock(entry).replace(/\n/g, eol);
     if (table) {
-      writeFileSync(file, current.replace(table.block, codexBlock(entry)));
+      writeFileSync(file, current.replace(table.block, block));
       return;
     }
-    const sep = current.length === 0 || current.endsWith("\n\n") ? "" : current.endsWith("\n") ? "\n" : "\n\n";
-    writeFileSync(file, `${current}${sep}${codexBlock(entry)}`);
+    const sep = current.length === 0 || current.endsWith(`${eol}${eol}`) ? "" : current.endsWith(eol) ? eol : `${eol}${eol}`;
+    writeFileSync(file, `${current}${sep}${block}`);
     return;
   }
   const config = existsSync(file) ? JSON.parse(readFileSync(file, "utf-8")) : {};
-  config.mcpServers = { ...(config.mcpServers ?? {}), [SERVER_NAME]: entry };
+  if (target.kind === "json-servers") {
+    config.servers = { ...(config.servers ?? {}), [SERVER_NAME]: { type: "stdio", ...entry } };
+  } else if (target.kind === "opencode-json") {
+    config.mcp = { ...(config.mcp ?? {}), [SERVER_NAME]: { type: "local", command: [entry.command, ...entry.args] } };
+  } else {
+    config.mcpServers = { ...(config.mcpServers ?? {}), [SERVER_NAME]: entry };
+  }
   writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`);
 }
 
@@ -66,11 +76,13 @@ function removeEntry(projectDir: string, target: ConfigTarget): void {
   if (target.kind === "codex-toml") {
     const text = readFileSync(file, "utf-8");
     const table = codexTable(text);
-    if (table) writeFileSync(file, text.replace(table.block, "").replace(/\n{3,}$/, "\n\n"));
+    if (table) writeFileSync(file, text.replace(table.block, "").replace(/(?:\r?\n){3,}$/, "\n\n"));
     return;
   }
   const config = JSON.parse(readFileSync(file, "utf-8"));
-  delete config.mcpServers[SERVER_NAME];
+  if (target.kind === "json-servers" && config.servers) delete config.servers[SERVER_NAME];
+  else if (target.kind === "opencode-json" && config.mcp) delete config.mcp[SERVER_NAME];
+  else if (config.mcpServers) delete config.mcpServers[SERVER_NAME];
   writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`);
 }
 
@@ -110,7 +122,7 @@ export function main(argv: string[]): number {
 
   if (print || !target) {
     if (!target) say(`This command does not edit MCP settings for ${harnessDir}. Add this server where your host reads project MCP servers:`);
-    say(snippet(entry));
+    say(snippet(entry, target?.kind));
     return 0;
   }
 
@@ -130,7 +142,7 @@ export function main(argv: string[]): number {
   }
 
   if (!isAngularWorkspace(projectDir)) {
-    say("No angular.json in this project, so the Angular CLI MCP server has nothing to read. Nothing changed.");
+    say("No angular.json or nx.json in this project, so the Angular CLI MCP server has nothing to read. Nothing changed.");
     return 1;
   }
   const version = localCliVersion(projectDir);
@@ -174,7 +186,7 @@ export function main(argv: string[]): number {
   }
   if (state === "different") {
     say(`${target.path} already has a ${SERVER_NAME} server with other settings; left as it is. To use this plugin's settings, remove that entry and run this again, or set it by hand to:`);
-    say(snippet(entry));
+    say(snippet(entry, target.kind));
     return 1;
   }
   if (!dryRun) writeEntry(projectDir, target, entry);

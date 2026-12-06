@@ -18,6 +18,8 @@
 
 注意: GUI は**装置の状態を自分で推測して進めない**（「開始を送ったから運転中のはず」としない）。表示は常に読んだ値で、コマンドの後は読み直す。
 
+> **SSE (`EventSource`) / WebSocket を使う場合**: 装置のプッシュ配信を受ける場合も「画面に 1 つのストア」「最後の受信時刻から `staleAfter` で鮮度判定（ハートビート途絶で `stale`）」の原則は同じです。切断時は指数バックオフで再接続し、再接続直後に最新状態を再取得します。10Hz 以上の高頻度テレメトリを受ける場合は `NgZone.runOutsideAngular()` 内で受信して `auditTime` / `throttleTime` で画面更新を間引き、変化時のみ Angular ゾーンへ戻します。
+
 ## DP-02 コマンドの一生（受付と完了を分ける）
 
 ```mermaid
@@ -111,6 +113,15 @@ stateDiagram-v2
 | UI Bindings | `visibleWhen` / `enabledWhen` に `user.role`・`device.state == 'maintenance'` |
 | ケース | 権限の無い利用者には出ない・押せない。保守モード以外では保守のコマンドを押せない |
 | 実装 | 既存の認証・権限の仕組みを流用する（P1 の流用カタログ） |
+
+## DP-11 検索・読取の進行中キャンセル（`switchMap` と `exhaustMap` の使い分け）
+
+| 層 | 書き方 |
+| --- | --- |
+| 装置モデル | 副作用の無い GET 操作（履歴検索・ログ取得など）は `commands` に書かない（読み取り専用） |
+| UI Bindings | 条件変更イベント（`change` / `submit`）に GET の `call` と `debounce`（必要なら）を書く |
+| ケース | 条件を続けて切り替えたとき、前の応答が遅れて返っても画面が古い結果で上書きされない |
+| 実装 | 読み取り専用リクエストは `switchMap` で前の進行中 HTTP 要求を自動中断（`HttpClient` が内部で `Abort` / `unsubscribe`）する。**装置を動かす書き込みコマンドには絶対に `switchMap` を使わず、`exhaustMap`（DP-07）と明確に使い分ける** |
 
 ---
 

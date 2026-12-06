@@ -7,16 +7,26 @@ on:
       - "docs/device-gui/**"
       - "src/**"
       - "e2e/**"
+      - "acceptance/**"
 jobs:
   checks:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
-      # AI-DLC 本体と angular プラグインを入れる。手元と同じ手順（docs/angular/01-setup.ja.md の §2〜§4）をここに書く。
-      - name: Install AI-DLC with the angular plugin
-        run: echo "<チームの導入手順に置き換える>" && exit 1
+      # CI では対話式の aidlc config / チャット内 /plugin install は不要。
+      # angular プラグインの tools/（自己完結・外部依存なし）を取得して AIDLC_TOOLS_DIR で渡す。
+      # チームで固定したリポジトリ URL とコミット SHA / タグに書き換えて使う。
+      - name: Checkout angular plugin tools
+        uses: actions/checkout@v4
+        with:
+          repository: sun-flat-yamada/aidlc-workflows
+          ref: fork/custom-for-angular
+          sparse-checkout: plugins/angular/tools
+          path: .ci-aidlc-angular
       - name: Device GUI checks
+        env:
+          AIDLC_TOOLS_DIR: .ci-aidlc-angular/plugins/angular/tools
         run: bash docs/device-gui/ci/device-gui-checks.sh
       - name: Keep the reports
         if: always()

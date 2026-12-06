@@ -6,7 +6,7 @@
 
 1. aidlc angular-env の出力（Angular / TypeScript / Node の版、PATH の node が範囲内か、テスト・E2E・lint の道具とコマンド、使える API）
 2. Angular CLI MCP があれば list_projects の結果（それ以外の MCP ツールは Angular 12 では使わないので呼ばない）
-3. aidlc doctor の結果と、aidlc --help に angular-env / angular-cases / angular-bindings-check / angular-device-check / atlas-graph があるか
+3. aidlc doctor の結果と、aidlc --help に angular-env / angular-mcp / angular-cases / angular-bindings-check / angular-ui-ids / angular-binding-tests / angular-openapi-check / angular-device-check / angular-boundary-check / angular-as-is-scan / atlas-graph があるか
 4. graphify --version（無ければ無いと書く）
 5. docs/device-gui/ に置いた入力の有無（README.md の一覧に従う）
 6. aidlc/spaces/<space>/memory/project.md に、Angular・Node の版、コマンド、判断 D-01〜D-05 が書かれているか

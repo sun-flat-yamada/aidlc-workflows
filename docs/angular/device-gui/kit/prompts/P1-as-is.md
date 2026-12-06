@@ -10,6 +10,7 @@
   インターセプター、ポーリング、確認ダイアログ、トースト、装置状態のストア、ルート定義、メニュー）と、
   変えてはいけない部品（Reuse）・追記だけ許す配線（Append-only）の候補を codekb に足してください。
 - aidlc angular-env の結果と、MCP があれば list_projects の結果を記録してください（他の MCP ツールは使わない）。
+- graphify の死角（ルート・コードで開くダイアログ・参照されない部品・HttpClient の直接呼び出し）を補うため、aidlc angular-as-is-scan --check <codekb> をエラー 0 で通してください。
 - 読む場所を絞るのに graphify explain / path / query を使ってかまいませんが、根拠は原典の path:line を開いて確かめてください。
 - まだ設計もコードも書かないでください。
 <深い解析をした場合: 現行仕様書は <パス>/specs/ にあります。codekb の根拠として参照してください。>

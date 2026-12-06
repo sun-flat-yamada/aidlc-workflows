@@ -257,7 +257,7 @@ export function matchCases(perspectives: Perspective[], cases: CaseLike[], model
           return !!m && !!r && m[1] === r.method && pathPattern(r.path).test(m[2].split("?")[0]);
         });
         const disabled = lines(c).some((l) => l.includes(`@${p.element}`) && /無効|押せない|disabled/i.test(l));
-        ok = notSent || disabled || (!!r && !sent(c, r));
+        ok = notSent || disabled;
         if (ok && p.when.state) ok = !!snap && atPath(snap, model?.stateSource?.path) === p.when.state;
         if (ok && p.when.field) ok = !!snap && snap[p.when.field] === false;
         if (ok && p.when.stale) ok = [...staleEls].some((e) => refs.has(e)) || lines(c).some((l) => /通信が途絶|stale/i.test(l));

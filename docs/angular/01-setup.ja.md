@@ -142,6 +142,24 @@ AIDLC_PLUGIN_ROOT="<project>/.kiro/aidlc-plugins/codebase-atlas" \
   aidlc engine plugin sync
 ```
 
+### Cursor / opencode / GitHub Copilot CLI
+
+各ハーネス向けの投影（`cursor/`・`opencode/`・`copilot/`）が `dist/plugins/<name>/<harness>/` に生成されます。ハーネスごとの配置先ディレクトリ（Cursor: `.cursor`、opencode: `.opencode`、Copilot: `.github`）へコピーしたうえで、`aidlc engine plugin sync` で合成します（詳細は [Authoring a Plugin](../harness-engineering/10-authoring-a-plugin.md) を参照）。
+
+```bash
+# 例: Cursor（opencode は opencode/.opencode、Copilot は copilot/.github に読み替え）
+cp -r <aidlc-fork>/dist/plugins/angular/cursor/.cursor <project>/
+cp -r <aidlc-fork>/dist/plugins/codebase-atlas/cursor/.cursor <project>/
+
+AIDLC_PLUGIN_ROOT="<project>/.cursor/aidlc-plugins/angular" \
+  AIDLC_PROJECT_DIR="<project>" AIDLC_HARNESS_DIR=.cursor \
+  aidlc engine plugin sync
+
+AIDLC_PLUGIN_ROOT="<project>/.cursor/aidlc-plugins/codebase-atlas" \
+  AIDLC_PROJECT_DIR="<project>" AIDLC_HARNESS_DIR=.cursor \
+  aidlc engine plugin sync
+```
+
 ### プロジェクト側での有効化確認（全ハーネス共通）
 
 インストール済みプラグインと有効化状態を確認します。
@@ -178,7 +196,9 @@ aidlc angular-mcp
 | Kiro (`.kiro`) | `.kiro/settings/mcp.json` |
 | Cursor (`.cursor`) | `.cursor/mcp.json` |
 | Codex CLI (`.codex`) | `.codex/config.toml` |
-| その他（opencode / Copilot 等） | 自動書き込みなし。`aidlc angular-mcp --print` で出力される JSON をホスト設定へ手動追加 |
+| GitHub Copilot / VS Code (`.github`) | `.vscode/mcp.json`（`servers` キー） |
+| opencode (`.opencode`) | `opencode.json`（`mcp` キー） |
+| その他 | 自動書き込みなし。`aidlc angular-mcp --print` で出力される JSON をホスト設定へ手動追加 |
 
 設定を戻したい場合は以下を実行します。
 
@@ -218,17 +238,26 @@ aidlc --help
 
 **確認すること**:
 
-- [ ] `aidlc doctor` で `angular` プラグインの必須 4 ファイルが PASS していること
+- [ ] `aidlc doctor` で `angular` プラグインの必須 6 ファイルが PASS していること
   - `sensors/aidlc-angular-test-integrity.md`
   - `sensors/aidlc-angular-acceptance-gate.md`
+  - `sensors/aidlc-angular-ui-bindings.md`
   - `tools/aidlc-sensor-angular-test-integrity.ts`
   - `tools/aidlc-sensor-angular-acceptance-gate.ts`
+  - `tools/aidlc-sensor-angular-ui-bindings.ts`
 - [ ] `aidlc doctor` の `Angular CLI MCP server configured` が PASS していること（MCP を使わない場合は advisory のまま無視して問題ありません）
 - [ ] `aidlc engine plugin list` に `angular` と `codebase-atlas` が有効として表示されること
-- [ ] `aidlc --help` にプラグインコマンド 4 つが表示されること
+- [ ] `aidlc --help` にプラグインコマンド 11 個が表示されること
+  - `angular-env`
   - `angular-mcp`
   - `angular-cases`
   - `angular-bindings-check`
+  - `angular-ui-ids`
+  - `angular-binding-tests`
+  - `angular-openapi-check`
+  - `angular-device-check`
+  - `angular-boundary-check`
+  - `angular-as-is-scan`
   - `atlas-graph`
 
 ---

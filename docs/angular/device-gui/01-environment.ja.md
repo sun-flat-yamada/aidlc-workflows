@@ -52,7 +52,7 @@ npx ng test --watch=false --browsers=ChromeHeadless
 ```bash
 aidlc doctor
 aidlc engine plugin list          # angular と codebase-atlas が有効
-aidlc --help                      # angular-env / angular-mcp / angular-cases / angular-bindings-check / angular-openapi-check / angular-device-check / angular-ui-ids / angular-binding-tests / atlas-graph
+aidlc --help                      # angular-env / angular-mcp / angular-cases / angular-bindings-check / angular-openapi-check / angular-device-check / angular-ui-ids / angular-binding-tests / angular-boundary-check / angular-as-is-scan / atlas-graph
 aidlc angular-env                 # Angular 12・TypeScript 4.2〜4.3・Node ^12.14.0 || ^14.15.0、使える API、テストとリントの道具
 ```
 

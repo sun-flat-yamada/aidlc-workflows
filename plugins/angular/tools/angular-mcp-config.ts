@@ -82,7 +82,7 @@ export function isPluginEntry(entry: { command?: unknown; args?: unknown } | nul
   return same(serverEntry("linux")) || same(serverEntry("win32")) || isBridgeEntry(entry);
 }
 
-export type ConfigKind = "json-mcpServers" | "codex-toml";
+export type ConfigKind = "json-mcpServers" | "json-servers" | "opencode-json" | "codex-toml";
 
 export interface ConfigTarget {
   kind: ConfigKind;
@@ -102,13 +102,17 @@ export function configTarget(harnessDir: string): ConfigTarget | null {
       return { kind: "json-mcpServers", path: join(".cursor", "mcp.json") };
     case ".codex":
       return { kind: "codex-toml", path: join(".codex", "config.toml") };
+    case ".github":
+      return { kind: "json-servers", path: join(".vscode", "mcp.json") };
+    case ".opencode":
+      return { kind: "opencode-json", path: "opencode.json" };
     default:
       return null;
   }
 }
 
 export function isAngularWorkspace(projectDir: string): boolean {
-  return existsSync(join(projectDir, "angular.json"));
+  return existsSync(join(projectDir, "angular.json")) || existsSync(join(projectDir, "nx.json"));
 }
 
 export function localCliVersion(projectDir: string): string | null {
@@ -136,21 +140,23 @@ export function codexBlock(entry: ServerEntry): string {
   return `[mcp_servers.${SERVER_NAME}]\ncommand = ${JSON.stringify(entry.command)}\nargs = [${args}]\n`;
 }
 
-// The `[mcp_servers.angular-cli]` table of a Codex config.toml as written: its
-// exact text (header up to the next table or the end) and its command and args
-// when they are in the form codexBlock writes.
+// The `[mcp_servers.angular-cli]` (or quoted `[mcp_servers."angular-cli"]`) table
+// of a Codex config.toml as written: handles CRLF and LF, returning the exact slice
+// from `text` so replacements preserve the file's line endings.
 export function codexTable(text: string): { block: string; entry: ServerEntry | null } | null {
-  const header = `[mcp_servers.${SERVER_NAME}]`;
-  const start = text.split("\n").findIndex((line) => line.trim() === header);
+  const headers = new Set([`[mcp_servers.${SERVER_NAME}]`, `[mcp_servers."${SERVER_NAME}"]`, `[mcp_servers.'${SERVER_NAME}']`]);
+  const rawLines = text.split("\n");
+  const start = rawLines.findIndex((line) => headers.has(line.trim()));
   if (start < 0) return null;
-  const lines = text.split("\n");
   let end = start + 1;
-  while (end < lines.length && !lines[end].trim().startsWith("[")) end++;
-  const blockLines = lines.slice(start, end);
-  while (blockLines.length > 1 && blockLines[blockLines.length - 1].trim() === "") blockLines.pop();
-  const block = `${blockLines.join("\n")}\n`;
-  const command = block.match(/^command = (".*")$/m);
-  const args = block.match(/^args = (\[.*\])$/m);
+  while (end < rawLines.length && !rawLines[end].trim().startsWith("[")) end++;
+  const slice = rawLines.slice(start, end);
+  while (slice.length > 1 && slice[slice.length - 1].trim() === "") slice.pop();
+  const hasTrailingNl = end < rawLines.length || text.endsWith("\n");
+  const block = `${slice.join("\n")}${hasTrailingNl ? "\n" : ""}`;
+  const normalized = slice.map((l) => l.replace(/\r$/, "")).join("\n");
+  const command = normalized.match(/^command\s*=\s*(".*")$/m);
+  const args = normalized.match(/^args\s*=\s*(\[.*\])$/m);
   let entry: ServerEntry | null = null;
   try {
     if (command && args) entry = { command: JSON.parse(command[1]), args: JSON.parse(args[1]) };
@@ -171,7 +177,21 @@ export function currentEntry(projectDir: string, target: ConfigTarget): { presen
     return table ? { present: true, entry: table.entry } : { present: false, entry: null };
   }
   try {
-    const current = JSON.parse(text)?.mcpServers?.[SERVER_NAME];
+    const parsed = JSON.parse(text);
+    if (target.kind === "json-servers") {
+      const current = parsed?.servers?.[SERVER_NAME];
+      if (current === undefined) return { present: false, entry: null };
+      return { present: true, entry: { command: current.command, args: current.args } };
+    }
+    if (target.kind === "opencode-json") {
+      const current = parsed?.mcp?.[SERVER_NAME];
+      if (current === undefined) return { present: false, entry: null };
+      if (Array.isArray(current.command) && current.command.length > 0 && typeof current.command[0] === "string") {
+        return { present: true, entry: { command: current.command[0], args: current.command.slice(1) } };
+      }
+      return { present: true, entry: null };
+    }
+    const current = parsed?.mcpServers?.[SERVER_NAME];
     if (current === undefined) return { present: false, entry: null };
     return { present: true, entry: { command: current.command, args: current.args } };
   } catch {

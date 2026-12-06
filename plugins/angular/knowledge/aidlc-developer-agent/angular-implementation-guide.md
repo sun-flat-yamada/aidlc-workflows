@@ -15,10 +15,11 @@ lacks:
 
 | From | Use | Before that version |
 | --- | --- | --- |
-| 14.0 | `inject()` | Constructor injection |
+| 14.0 | `inject()`; typed Reactive Forms (`FormControl<T>`, `NonNullableFormBuilder`) | Constructor injection; untyped `FormGroup` / `FormControl` |
 | 15.0 | Standalone components; routes with `loadComponent`; `provideHttpClient()` / `provideHttpClientTesting()` | Components declared in the feature's `NgModule`; `loadChildren` to that module; `HttpClientModule` / `HttpClientTestingModule` |
+| 16.0 | `takeUntilDestroyed()` / `DestroyRef`; `toSignal()` / `toObservable()` (`@angular/core/rxjs-interop`) | Manual `Subject` + `takeUntil(this.destroy$)` in `ngOnDestroy`; manual subscriptions or the `async` pipe |
 | 17.0 | `signal` / `computed`; `@if`, `@for` with `track` | Component fields, RxJS (`BehaviorSubject`, the `async` pipe); `*ngIf`, `*ngFor` with `trackBy` |
-| 17.3 | `input()` / `output()` | `@Input()` / `@Output()` |
+| 19.0 | `input()` / `output()` (stable; developer preview in 17.3–18); omit `standalone: true` (default) | `@Input()` / `@Output()`; explicit `standalone: true` on standalone components |
 
 Run every npm and `ng` command on the Node.js that `angular-env` names (an
 Angular 12 project needs Node 12.14+ or 14.15+, not the Node 20+ a newer

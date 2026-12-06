@@ -19,11 +19,11 @@ import { fileURLToPath } from "node:url";
 import { validatePluginContent, walkMarkdownFiles } from "../../../tests/harness/plugin-kit.ts";
 import { evaluate } from "../tools/aidlc-sensor-angular-acceptance-gate.ts";
 import { scanProject } from "../tools/aidlc-sensor-angular-test-integrity.ts";
-import { bridgeEntry, bridgeNodeFits, isPluginEntry, serverEntry, supportsMcp } from "../tools/angular-mcp-config.ts";
-import { bridgeEnv, npxScript } from "../tools/angular-mcp-bridge.ts";
+import { bridgeEntry, bridgeNodeFits, codexTable, configTarget, currentEntry, isPluginEntry, serverEntry, supportsMcp } from "../tools/angular-mcp-config.ts";
+import { bridgeEnv, localCliEntry, npxScript } from "../tools/angular-mcp-bridge.ts";
 import { inspect, minVersion, pinFits, recommendNode, satisfies } from "../tools/angular-env-lib.ts";
 import { deflateRawSync } from "node:zlib";
-import { checkBindings, extractBindingsYaml, loadBindings, operationsOf, parseYaml, requestMatches } from "../tools/angular-bindings-lib.ts";
+import { checkBindings, extractBindingsYaml, loadBindings, operationsOf, parseYaml, propertiesOf, requestMatches, requiredOf } from "../tools/angular-bindings-lib.ts";
 import { applyMap, readMap, recordMap, reportIds } from "../tools/angular-ui-ids-lib.ts";
 import { coverageFindings, generatePerspectives, matchCases, matchSpecs } from "../tools/angular-binding-tests-lib.ts";
 import {
@@ -478,7 +478,11 @@ describe("angular-env adapts to the project's Angular and Node.js versions", () 
     expect(env.commands.unitWithCoverage).toBe("npx ng test --no-watch --coverage");
     expect(env.commands.lint).toBe("npx ng lint");
     expect(env.tests.e2e).toBe("Playwright");
-    expect(env.features.every((f) => f.available)).toBe(true);
+    expect(env.features.find((f) => f.id === "signals")?.available).toBe(true);
+    expect(env.features.find((f) => f.id === "controlFlow")?.available).toBe(true);
+    expect(env.features.find((f) => f.id === "takeUntilDestroyed")?.available).toBe(true);
+    expect(env.features.find((f) => f.id === "signalIO")?.available).toBe(false);
+    expect(env.features.find((f) => f.id === "standaloneDefault")?.available).toBe(false);
     expect(env.warnings).toEqual([]);
   });
 
@@ -1948,5 +1952,329 @@ describe("angular plugin composed into a Claude install", () => {
       .map((file) => readFileSync(file, "utf-8"))
       .join("\n");
     expect(team).toContain("Angular house rules");
+  });
+});
+
+describe("regression guards for multi-persona review issues #25-#28", () => {
+  test("acceptance-gate refuses source:none bypass and empty sources when cases exist (#25)", () => {
+    const tmp = mkdtempSync(join(tmpdir(), "aidlc-gate-bypass-"));
+    try {
+      const stageDir = join(tmp, "aidlc", "intents", "i1", "construction", "build-and-test");
+      mkdirSync(stageDir, { recursive: true });
+      const summary = join(stageDir, "build-and-test-summary.md");
+      writeFileSync(summary, "# summary\n");
+      const cases = [{ id: "ST-1", title: "check", expectedUi: ["ok"] }];
+      writeFileSync(
+        join(stageDir, "angular-acceptance-cases.json"),
+        JSON.stringify({ sources: [], casesSha256: hashCases(cases as never), cases }),
+      );
+      writeFileSync(
+        join(stageDir, "angular-acceptance-results.json"),
+        JSON.stringify({ source: "none", tests: [{ title: "[ST-1] ok", status: "passed" }] }),
+      );
+      const tool = join(PLUGIN_ROOT, "tools", "aidlc-sensor-angular-acceptance-gate.ts");
+      const run = spawnSync("bun", [tool, "--stage", "build-and-test", "--output-path", summary], {
+        env: { ...process.env, AIDLC_PROJECT_DIR: tmp },
+        encoding: "utf-8",
+      });
+      expect(run.status).toBe(0);
+      const out = JSON.parse(run.stdout) as { pass: boolean; findings: { message: string }[] };
+      expect(out.pass).toBe(false);
+      const joined = out.findings.map((f) => f.message).join("\n");
+      expect(joined).toContain('cannot be used');
+      expect(joined).toContain("no valid case sources");
+      expect(joined).toContain("Playwright's JSON reporter");
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  test("globToRegExp matches files under trailing-slash directory patterns (#25)", () => {
+    const re = globToRegExp("src/app/core/");
+    expect(re.test("src/app/core/api.service.ts")).toBe(true);
+    expect(re.test("src/app/core/sub/token.ts")).toBe(true);
+    expect(re.test("src/app/core-extra/api.ts")).toBe(false);
+  });
+
+  test("test-integrity handles regex literals, blanked rules, multiline bypasses, and non-expect catch (#25)", () => {
+    const tmp = mkdtempSync(join(tmpdir(), "aidlc-ti-reg-"));
+    try {
+      writeFileSync(
+        join(tmp, "clean.spec.ts"),
+        [
+          "it('valid regex and setup catch', async () => {",
+          "  const msg = 'do not use waitForTimeout(100) or force: true';",
+          "  const val = await Promise.reject('x').catch(() => 'fallback')",
+          "  expect(val).toBe('fallback')",
+          "  expect('https://example.invalid/a/*b').toMatch(/https?:\\/\\/a\\/\\*b/);",
+          "  expect(msg).toContain('waitForTimeout');",
+          "});",
+        ].join("\n"),
+      );
+      const clean = scanProject(tmp);
+      expect(clean.findings).toEqual([]);
+
+      writeFileSync(
+        join(tmp, "sneaky.spec.ts"),
+        [
+          "test",
+          "  .skip('multiline skip', () => { expect(1).toBe(1); });",
+          "it('guarded early return', () => {",
+          "  if (true) { return; }",
+          "  expect(1).toBe(2);",
+          "});",
+        ].join("\n"),
+      );
+      const sneaky = scanProject(tmp);
+      const msgs = sneaky.findings.map((f) => f.message).join("\n");
+      expect(msgs).toContain(".skip");
+      expect(msgs).toContain("return before the assertions");
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  test("applyMap reports conflict when best match already carries another data-ui-id (#25)", () => {
+    const original = `<body><button data-ui-id="start-button" class="primary">運転開始</button></body>`;
+    const map = recordMap(original, "dashboard.html");
+    const replaced = `<body><button data-ui-id="other-id" class="primary">運転開始</button></body>`;
+    const applied = applyMap(replaced, map);
+    expect(applied.conflicts.length).toBe(1);
+    expect(applied.conflicts[0].id).toBe("start-button");
+    expect(applied.conflicts[0].message).toContain('data-ui-id="other-id"');
+  });
+
+  test("matchCases does not mark not-sent safety perspectives covered by unrelated cases (#25)", () => {
+    const doc = parseYaml(`
+openapi: 3.0.3
+paths:
+  /api/v1/device/setpoint:
+    put:
+      operationId: putSetpoint
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                setpoint: { type: number }
+      responses:
+        '200': { description: ok }
+`);
+    const ops = new Map(operationsOf(doc, "api.yaml").map((o) => [o.operationId, o]));
+    const raw = parseYaml(`
+screens:
+  dash:
+    elements:
+      setpoint-input:
+        kind: input
+        bind: body.setpoint
+        validate: "20..80"
+      setpoint-apply:
+        kind: button
+        on:
+          press:
+            call: putSetpoint
+`);
+    const perspectives = generatePerspectives({ tables: [{ file: "dash.yaml", raw }], model: null, operations: ops });
+    const invalidP = perspectives.find((p) => p.id === "BT-setpoint-input-invalid");
+    expect(invalidP).toBeDefined();
+    matchCases(
+      perspectives,
+      [{ id: "ST-UNRELATED", uiRefs: ["setpoint-input"], expectedUi: ["@setpoint-input に「40」"], expectedApi: [] }],
+      null,
+      ops,
+      [{ file: "dash.yaml", raw }],
+    );
+    expect(invalidP?.cases).toEqual([]);
+  });
+
+  test("propertiesOf and requiredOf terminate on cyclic OpenAPI $ref schemas (#25)", () => {
+    const cyclic = {
+      components: {
+        schemas: {
+          Node: {
+            type: "object",
+            required: ["id"],
+            properties: { id: { type: "string" } },
+            allOf: [{ $ref: "#/components/schemas/Node" }],
+          },
+        },
+      },
+    };
+    const props = propertiesOf(cyclic, { $ref: "#/components/schemas/Node" });
+    const req = requiredOf(cyclic, { $ref: "#/components/schemas/Node" });
+    expect(props.has("id")).toBe(true);
+    expect(req).toContain("id");
+  });
+
+  test("checkDevice opFor prefers literal OpenAPI path over parameterized path (#25)", () => {
+    const tmp = mkdtempSync(join(tmpdir(), "aidlc-opfor-"));
+    try {
+      writeFileSync(
+        join(tmp, "api.yaml"),
+        `openapi: 3.0.3
+paths:
+  /api/v1/status:
+    get:
+      operationId: getStatus
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  state: { type: string }
+  /api/v1/runs/{id}:
+    post:
+      operationId: updateRun
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                otherField: { type: string }
+      responses:
+        '200': { description: ok }
+  /api/v1/runs/active:
+    post:
+      operationId: startActiveRun
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                mode: { type: string }
+      responses:
+        '200': { description: ok }
+`,
+      );
+      writeFileSync(
+        join(tmp, "model.yaml"),
+        `device: test
+apiSpecs: [api.yaml]
+state:
+  values: [idle, running]
+  source: { call: getStatus, path: $.state, poll: 1s }
+  staleAfter: 3s
+commands:
+  startActiveRun:
+    allowedIn: [idle]
+    confirm: none
+    safety: [SAF-001]
+safety:
+  SAF-001: { kind: other, statement: active run check }
+timing:
+  requestTimeout: 5s
+`,
+      );
+      const res = checkDevice({
+        model: parseYaml(readFileSync(join(tmp, "model.yaml"), "utf-8")),
+        projectDir: tmp,
+        modelFile: join(tmp, "model.yaml"),
+        bindings: [],
+        cases: { cases: [{ id: "ST-1", requirements: ["SAF-001"], expectedApi: [{ method: "POST", path: "/api/v1/runs/active", body: { mode: "auto" } }] }] },
+      });
+      expect(res.result.findings).toEqual([]);
+      expect(res.result.warnings.some((w) => w.message.includes("startActiveRun"))).toBe(false);
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  test("angular-mcp-config handles CRLF Codex TOML, quoted headers, Copilot and opencode targets, and localCliEntry (#26)", () => {
+    const crlf = '[mcp_servers."angular-cli"]\r\ncommand = "npx"\r\nargs = ["--no-install", "ng", "mcp", "--read-only", "--local-only"]\r\n';
+    const parsed = codexTable(crlf);
+    expect(parsed?.entry).toEqual({ command: "npx", args: ["--no-install", "ng", "mcp", "--read-only", "--local-only"] });
+
+    const ghTarget = configTarget(".github");
+    const ocTarget = configTarget(".opencode");
+    expect(ghTarget).toEqual({ kind: "json-servers", path: join(".vscode", "mcp.json") });
+    expect(ocTarget).toEqual({ kind: "opencode-json", path: "opencode.json" });
+    if (!ghTarget || !ocTarget) throw new Error("expected targets");
+
+    const tmp = mkdtempSync(join(tmpdir(), "aidlc-mcp-schemas-"));
+    try {
+      mkdirSync(join(tmp, ".vscode"), { recursive: true });
+      writeFileSync(
+        join(tmp, ".vscode", "mcp.json"),
+        JSON.stringify({ servers: { "angular-cli": { type: "stdio", command: "npx", args: ["--no-install", "ng", "mcp", "--read-only", "--local-only"] } } }),
+      );
+      const copilot = currentEntry(tmp, ghTarget);
+      expect(copilot.present).toBe(true);
+      expect(copilot.entry?.command).toBe("npx");
+
+      writeFileSync(
+        join(tmp, "opencode.json"),
+        JSON.stringify({ mcp: { "angular-cli": { type: "local", command: ["npx", "--no-install", "ng", "mcp", "--read-only", "--local-only"] } } }),
+      );
+      const oc = currentEntry(tmp, ocTarget);
+      expect(oc.present).toBe(true);
+      expect(oc.entry).toEqual({ command: "npx", args: ["--no-install", "ng", "mcp", "--read-only", "--local-only"] });
+
+      const ngBin = join(tmp, "offline-cli", "node_modules", "@angular", "cli", "bin", "ng.js");
+      mkdirSync(dirname(ngBin), { recursive: true });
+      writeFileSync(ngBin, "// ng stub\n");
+      expect(localCliEntry(join(tmp, "offline-cli"))).toBe(ngBin);
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  test("angular-env recognizes Angular 22, Nx, external Vitest, and acceptance/ Playwright (#26)", () => {
+    const tmp = mkdtempSync(join(tmpdir(), "aidlc-env-22-"));
+    try {
+      writeFileSync(join(tmp, "nx.json"), JSON.stringify({}));
+      writeFileSync(
+        join(tmp, "package.json"),
+        JSON.stringify({
+          dependencies: { "@angular/core": "^22.0.0" },
+          devDependencies: { typescript: "~5.9.3", vitest: "^3.0.0" },
+        }),
+      );
+      mkdirSync(join(tmp, "acceptance"), { recursive: true });
+      writeFileSync(join(tmp, "acceptance", "playwright.config.ts"), "export default {};\n");
+      const env = inspect(tmp, { nodeOnPath: () => "v22.22.3" });
+      expect(env.angularWorkspace).toBe(true);
+      expect(env.angular.major).toBe(22);
+      expect(env.node.requiredSource).toBe("Angular compatibility table");
+      expect(env.node.onPathFits).toBe(true);
+      expect(env.typescript.fits).toBe(true);
+      expect(env.tests.unit).toContain("Vitest");
+      expect(env.tests.e2e).toBe("Playwright");
+      expect(env.features.every((f) => f.available)).toBe(true);
+      expect(env.warnings).toEqual([]);
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  test("device-gui-checks.sh respects empty DEVICE_GUI_SPECS= and runs example with AIDLC_TOOLS_DIR (#28)", () => {
+    const tmp = mkdtempSync(join(tmpdir(), "aidlc-checks-sh-"));
+    try {
+      const exampleDocs = join(PLUGIN_ROOT, "..", "..", "docs", "angular", "device-gui", "example", "docs", "device-gui");
+      const script = join(PLUGIN_ROOT, "..", "..", "docs", "angular", "device-gui", "kit", "templates", "ci", "device-gui-checks.sh");
+      cpSync(exampleDocs, join(tmp, "docs", "device-gui"), { recursive: true });
+      // Existing Angular projects always have src/; DEVICE_GUI_SPECS= must NOT fall back to src e2e.
+      mkdirSync(join(tmp, "src"), { recursive: true });
+      const run = spawnSync("bash", [script], {
+        cwd: tmp,
+        env: {
+          ...process.env,
+          AIDLC_TOOLS_DIR: join(PLUGIN_ROOT, "tools"),
+          DEVICE_GUI_SPECS: "",
+        },
+        encoding: "utf-8",
+      });
+      expect(run.status).toBe(0);
+      expect(run.stdout).toContain("結果: エラーなし（上の未確認を除く）");
+      expect(run.stdout).toContain("DEVICE_GUI_SPECS");
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
   });
 });

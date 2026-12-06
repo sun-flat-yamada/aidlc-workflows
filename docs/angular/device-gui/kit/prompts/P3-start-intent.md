@@ -10,6 +10,7 @@ P1 と同じ作業の続きなら、段を進めるときに次を伝えます�
 - OpenAPI: docs/device-gui/api/<file>.openapi.yaml
 - 装置モデル: docs/device-gui/device/device-model.yaml（装置の状態・コマンド・安全制約 SAF-*・エラー表・時間の正本）
 - 画面・操作環境の制約: docs/device-gui/device/panel-constraints.md
+- 画面と API の対応表: docs/device-gui/bindings/<screen>.ui-bindings.yaml（確定済み。要素・操作・確認・状態条件の正本）
 - 受け入れケース: docs/device-gui/tests/<file>（確定済み。変更しないでください）
 
 requirements.md には要件 ID（FR-*・NFR-*・AC-*）と SAF-* をそのまま使い、新しい ID を作らないでください。

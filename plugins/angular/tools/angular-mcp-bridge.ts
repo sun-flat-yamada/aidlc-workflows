@@ -14,7 +14,7 @@
 //   ran npx), so the chosen node's directory goes first on the child's PATH.
 //   The project's own Node.js switching (nvm, Volta, .nvmrc) stays as it is.
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, realpathSync, statSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
 import { BRIDGE_CLI, BRIDGE_NODE_RANGE, bridgeNodeFits, isExactVersion, supportsMcp } from "./angular-mcp-config.ts";
 
@@ -28,12 +28,28 @@ function flagValue(argv: string[], flag: string): string | undefined {
   return i >= 0 ? argv[i + 1] : undefined;
 }
 
-// The node executable's absolute path: the one given, or the first on PATH.
+function real(path: string): string {
+  try {
+    return realpathSync(path);
+  } catch {
+    return path;
+  }
+}
+
+// The node executable's real absolute path: resolve shims (Volta, asdf, mise)
+// via process.execPath and symlinks (Homebrew, apt) via realpathSync so
+// npxScript() finds npm beside the actual installation.
 export function resolveNode(given: string | undefined): string | null {
-  if (given) return existsSync(given) ? given : null;
+  if (given) {
+    if (!existsSync(given)) return null;
+    const probed = spawnSync(given, ["-p", "process.execPath"], { encoding: "utf-8", timeout: 15000 });
+    const execPath = probed.status === 0 ? probed.stdout.trim() : "";
+    if (execPath && existsSync(execPath)) return real(execPath);
+    return real(given);
+  }
   const result = spawnSync("node", ["-p", "process.execPath"], { encoding: "utf-8", timeout: 15000 });
   const path = result.status === 0 ? result.stdout.trim() : "";
-  return path && existsSync(path) ? path : null;
+  return path && existsSync(path) ? real(path) : null;
 }
 
 // npm's npx entry script beside a node install: Windows keeps npm next to
@@ -43,6 +59,22 @@ export function npxScript(nodePath: string, platform: NodeJS.Platform = process.
   return platform === "win32"
     ? join(dir, "node_modules", "npm", "bin", "npx-cli.js")
     : join(dir, "..", "lib", "node_modules", "npm", "bin", "npx-cli.js");
+}
+
+// A pre-installed @angular/cli entry point for air-gapped environments:
+// either a directory containing node_modules/@angular/cli/bin/ng.js or the script itself.
+export function localCliEntry(cliPath: string): string | null {
+  if (!existsSync(cliPath)) return null;
+  try {
+    if (statSync(cliPath).isFile()) return cliPath;
+  } catch {
+    return null;
+  }
+  for (const rel of [join("node_modules", "@angular", "cli", "bin", "ng.js"), join("bin", "ng.js")]) {
+    const candidate = join(cliPath, rel);
+    if (existsSync(candidate)) return candidate;
+  }
+  return null;
 }
 
 // The child's environment: the chosen node first on PATH (whatever the key's
@@ -76,10 +108,20 @@ export function main(argv: string[]): number | Promise<number> {
         "Run `aidlc angular-mcp --bridge --node <path to such a node>` to point the server at one; the project keeps its own Node.js.",
     );
   }
-  const npx = npxScript(node);
-  if (!existsSync(npx)) return fail(`npm's npx is not beside ${node} (looked for ${npx}). Use a Node.js install that ships npm.`);
 
-  const child = spawn(node, [npx, "--yes", "--package", `@angular/cli@${cli}`, "ng", "mcp", "--read-only", "--local-only"], {
+  const cliPath = flagValue(argv, "--cli-path") ?? process.env.AIDLC_ANGULAR_MCP_CLI_PATH;
+  let spawnArgs: string[];
+  if (cliPath) {
+    const ngBin = localCliEntry(cliPath);
+    if (!ngBin) return fail(`--cli-path ${cliPath} has no @angular/cli entry point (expected node_modules/@angular/cli/bin/ng.js or ng.js).`);
+    spawnArgs = [ngBin, "mcp", "--read-only", "--local-only"];
+  } else {
+    const npx = npxScript(node);
+    if (!existsSync(npx)) return fail(`npm's npx is not beside ${node} (looked for ${npx}). Use a Node.js install that ships npm, or pass --cli-path <dir> for an air-gapped CLI.`);
+    spawnArgs = [npx, "--yes", "--prefer-offline", "--package", `@angular/cli@${cli}`, "ng", "mcp", "--read-only", "--local-only"];
+  }
+
+  const child = spawn(node, spawnArgs, {
     stdio: "inherit",
     env: bridgeEnv(node, process.env),
   });

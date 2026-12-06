@@ -135,10 +135,11 @@
   - POST /api/v1/device/run/stop
 
 ## 観点: 非常停止
-要求ID: FR-DASH-06, SAF-003
+要求ID: FR-DASH-06
 優先度: 最高
 
 ### ST-DASH-030 運転中に非常停止を確認なしで即座に送る
+- 要求ID: SAF-003
 - API応答:
   - GET /api/v1/device/status -> 200 {"state":"running","temperature":60.0,"setpoint":60,"doorClosed":true,"updatedAt":"2026-12-04T10:00:00Z"}
   - POST /api/v1/device/emergency-stop -> 202 {"accepted":true,"state":"stopping"}
@@ -152,6 +153,7 @@
   - POST /api/v1/device/emergency-stop
 
 ### ST-DASH-031 通信途絶中でも非常停止を押せる
+- 要求ID: SAF-003
 - API応答:
   - GET /api/v1/device/status -> 503 {"code":"BUSY","message":"busy"}
   - POST /api/v1/device/emergency-stop -> 202 {"accepted":true,"state":"stopping"}
@@ -198,10 +200,11 @@
   - POST /api/v1/device/run/pause
 
 ## 観点: 温度設定
-要求ID: FR-DASH-07, SAF-006
+要求ID: FR-DASH-07
 優先度: 中
 
 ### ST-DASH-050 範囲外の設定温度は送らない
+- 要求ID: SAF-006
 - API応答:
   - GET /api/v1/device/status -> 200 {"state":"idle","temperature":25.0,"setpoint":40,"doorClosed":true,"updatedAt":"2026-12-04T10:00:00Z"}
 - 手順:
