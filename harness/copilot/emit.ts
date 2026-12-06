@@ -112,8 +112,11 @@ export default function emit(ctx: EmitContext): void {
   // the module FROM THE ASSEMBLED DIST TREE (the packager's compile step
   // already wrote tools/data/stage-graph.json there; core/ carries no
   // compiled JSON). The codex idiom, never reimplemented.
+  const prevHarnessDir = process.env.AIDLC_HARNESS_DIR;
+  const prevHarnessName = process.env.AIDLC_HARNESS_NAME;
   process.env.AIDLC_HARNESS_DIR = harnessDir;
   process.env.AIDLC_HARNESS_NAME = "copilot";
+  try {
   const gen = require(join(distRoot, harnessDir, "tools", "aidlc-runner-gen.ts")) as {
     runnableStages: () => Array<{ slug: string }>;
     renderStageRunner: (node: { slug: string }) => string;
@@ -246,4 +249,10 @@ export default function emit(ctx: EmitContext): void {
   mkdirSync(dirname(launcher), { recursive: true });
   writeFileSync(launcher, substituteToken(launcherBody("{{INVOKE}}")), { encoding: "utf-8", mode: 0o755 });
   chmodSync(launcher, 0o755);
+  } finally {
+    if (prevHarnessDir === undefined) delete process.env.AIDLC_HARNESS_DIR;
+    else process.env.AIDLC_HARNESS_DIR = prevHarnessDir;
+    if (prevHarnessName === undefined) delete process.env.AIDLC_HARNESS_NAME;
+    else process.env.AIDLC_HARNESS_NAME = prevHarnessName;
+  }
 }
