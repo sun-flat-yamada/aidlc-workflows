@@ -156,7 +156,9 @@ chosen asks once whether to share the plan, naming the code repository it goes t
 and each Unit's repositories: **Share the plan** runs `aidlc unit share
 --plan`, which puts the plan in that repository as a ref of its own, one push
 with your own git; nothing is added to a branch or to your files, and nothing
-is committed here. **Not now** leaves it until you say you want it shared. To
+is committed here. **Not now** leaves it until you say you want it shared;
+until then nobody can take a Unit, and the board shows each Unit not built
+here as waiting because the plan is not shared yet. To
 put it in another repository everyone who takes a Unit can read, say so: the share takes
 `--repo <name or address>`, and once the plan is shared it moves the plan
 there, leaving a note in the old repository that says where it went (its
@@ -677,6 +679,15 @@ code repos can live anywhere on disk: `repos.json` gives each one's path, and
 one person's `repos.local.json` their own
 ([Declaring the repo set](03-spaces-and-intents.md#declaring-the-repo-set-optional-manifest)).
 
+**Trying teams on one machine.** Use one clone for each teammate, and give each
+clone its own git name and email: in that clone, run
+`git config user.name "<name>"` and `git config user.email "<email>"` (without
+`--global`, which sets them for every clone on the machine). That is how AI-DLC
+knows who took a Unit: by the git name, or the git email, of the clone it was
+taken in. Two clones with the same name and email are one person to AI-DLC, so a
+Unit taken in one shows in the other as yours, not a teammate's. Worktrees of
+one clone share its name and email, so give each teammate a clone of their own.
+
 ### Take a Unit as your team's own work
 
 When the lead's project records `Home Location`, each team builds its Unit as a piece of
@@ -957,9 +968,10 @@ own (`/aidlc team-board`) records nothing: a Unit whose repos it sees merged rea
 "not recorded yet", and the next step at the lead's project records it and opens
 the Units waiting on it; with no Unit of its own to build, that step starts
 nothing. While the lead's project builds nothing, `/aidlc --status` says so: its
-Current Stage reads "none here: the Units left are taken or open to take
-(below)", its Status "Waiting on the Units below", and it names no agent or next
-stage.
+Status reads "Waiting on the Units below", and it names no agent or next stage.
+Its Current Stage reads "none here: the plan is not shared yet, so nobody can
+take the Units left (below)" until the plan is shared, and "none here: the Units
+left are taken or open to take (below)" from then on.
 
 A Unit is done when every repo it changed has merged, however it merged (when a
 repo merged it in a way the board cannot see, tell the lead's chat and
@@ -1059,7 +1071,7 @@ there (`aidlc unit push --branch <name>`), keeps it for later pushes, and uses
 git's own push remote for that branch. A team that pushes to a fork starts the
 Unit's branch from the repo's own main, not the fork's.
 
-**The workspace repo.** AI-DLC keeps each Unit's record (who took it, what was
+**What AI-DLC keeps in a code repo.** AI-DLC keeps each Unit's record (who took it, what was
 pushed, a change the team proposes) in the repository the shared plan names for
 that Unit, the one its code goes to, under
 `refs/aidlc/claims/<intent-id8>/<unit>`, a ref of its own beside the branches.
@@ -1092,14 +1104,20 @@ closed.
 **The plan and the records.** When the host takes no direct push to main, the
 lead's share says so once, with the host's words: "origin takes no direct push
 to main (<host words>), so the plan is not shared yet." When the plan is
-already shared with the teams, the line says so instead: "The plan is shared in
-`<repo>`, and this workspace's origin takes no direct push to main
-(`<host words>`), so AI-DLC's notes on the work are not in main yet.", and the
-offer puts those notes on their own branch. The next step offers
-once to put the plan on its own branch and push that, as **Share by pull
-request** does; until the plan is in main, each look and status say where it
-waits in place of the board. Once it is in main, AI-DLC offers once to switch
-you back to main (`aidlc unit share --back`): it brings your main level with
+already shared with the teams and no Unit's code is built here, the line says so
+instead: "The plan is shared in `<repo>`, and this workspace's origin takes no
+direct push to main (`<host words>`), so AI-DLC's notes on the work are not in
+main yet.", and the next step offers once to put those notes on their own
+branch; while that branch waits for its pull request you see the board as
+usual. Where the plan reaches the teams without going through main (the share
+question says "I'd put it in `<repo>`"), no Unit's code is built here and the
+plan is not shared yet, the next step asks whether to share the plan instead,
+and the offer to put AI-DLC's notes on the work on their own branch comes once
+it is shared. Otherwise the next step offers once to put the plan on its own
+branch and push that, as **Share by pull request** does; until the plan is in
+main, each look and status say where it waits in place of the board. Once the
+plan or the notes are in main, AI-DLC offers once to switch you back to main
+(`aidlc unit share --back`): it brings your main level with
 origin's and keeps your own changes, or says git's reason and you stay where you are.
 A lead working on another branch is asked once whether to commit the plan
 there, so they can push it on a branch and get it merged their usual way;

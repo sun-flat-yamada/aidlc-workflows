@@ -688,6 +688,7 @@ import {
   sliceCodeWaits,
   sliceWaitLine,
   planWithTheTeams,
+  planNotSharedHere,
   notesAloneForMain,
   planBranchOffered,
   planShareWork,
@@ -752,6 +753,7 @@ import {
   takeDayOf,
   GitWriteRefused,
   earlyBaseMerged,
+  pushForkRemotes,
   chatLatestMessage,
   latestOwnRow,
   mainMovedAsked,
@@ -2318,6 +2320,16 @@ function prepareEmission(directive: Directive): PreparedEmission {
   if (levelNote !== null) {
     const before = "board_note" in directive && typeof directive.board_note === "string" ? directive.board_note : "";
     const noted = { ...directive, board_note: [before, levelNote].filter(Boolean).join(" ") } as Directive;
+    if (Buffer.byteLength(JSON.stringify(noted), "utf-8") <= directiveMaxBytes()) directive = noted;
+  }
+  // At a Unit's build every step carries the build's own commands, so the
+  // person's word about it is carried out from whatever step the chat is at.
+  // Added on its own, so a step near the size limit keeps the notes above.
+  const buildNote = engineProjectDir && directive.kind !== "load-steering" && directive.kind !== "error" && !isReadOnlyEngineProbe()
+    ? buildCommandsNote(engineProjectDir, directive.kind === "ask" && directive.ask_type === "unit-push") : null;
+  if (buildNote !== null) {
+    const before = "board_note" in directive && typeof directive.board_note === "string" ? directive.board_note : "";
+    const noted = { ...directive, board_note: [before, buildNote].filter(Boolean).join(" ") } as Directive;
     if (Buffer.byteLength(JSON.stringify(noted), "utf-8") <= directiveMaxBytes()) directive = noted;
   }
   // Per-unit Construction beats: `unit` is attached by callers after the
@@ -5920,6 +5932,37 @@ function doneUnitRoute(unit: string | null): string {
     `${unit === null ? ", with the name of the Unit they mean," : ""} and follow what it returns.`;
 }
 
+// For the agent at a Unit's build: its way back until its push is made (after
+// it the plan holds the result, and giveBack would only set the build aside),
+// and, while the code push is due, the push to the person's fork where their
+// clone has one (pushForkRemotes). On the push question that is the choice's
+// own command with `--remote` added, which keeps its message, branch and merge
+// to finish; elsewhere the push with the message held for it.
+function buildCommandsNote(projectDir: string, pushQuestion: boolean): string | null {
+  // A record an earlier State Version wrote has no Unit build: no note, read as it is or brought up to date.
+  const state = stateFileAsItIs(projectDir);
+  const build = state === null ? null : unitBuildOf(state);
+  if (state === null || build === null) return null;
+  const unitTool = aidlcToolInvocation("unit");
+  const unit = build.unit;
+  const push = getField(state, UNIT_PUSH_FIELD)?.trim();
+  const giveBack = push === "pushed" ? null : `When the person says ${unit} is not theirs to build, or asks to give it back, ` +
+    "whatever question is open, that is no new work and no change to the plan: run " +
+    `\`${unitTool} release ${quoteCommandArgument(unit)}\`, say the line it prints, then stop.`;
+  const due = push !== "unsent" && unitPastCodeGeneration(state) !== null && unitPushToOffer(projectDir, state);
+  const forks = due ? pushForkRemotes(projectDir, state) : [];
+  // Quoted as the push question quotes its own `--remote` pairs.
+  const pairs = forks.length === 0 ? "" : shellArg(forks.join(","));
+  const held = pairs === "" || pushQuestion ? null : heldCommitMessage(projectDir, commitMessageFile(projectDir));
+  const fork = pairs === "" ? null : pushQuestion
+    ? `When they ask to push ${unit} to their fork, add \`--remote ${pairs}\` to the push choice's command (only the pairs ` +
+      "for the repositories they mean)."
+    : `When they ask to push ${unit} to their fork, run \`${unitTool} push --remote ${pairs}` +
+      `${held === null ? "" : ` --commit-message-file ${shellArg(held.file)}`}\` (only the pairs for the repositories they mean) ` +
+      "and say what it reports.";
+  return [giveBack, fork].filter(Boolean).join(" ") || null;
+}
+
 // For the agent at a team home: the commands for the lead's words about the
 // teams' Units, whatever the step is. At the lead's own work whose plan is a
 // ref of its own, the person saying the plan is in another repository now is
@@ -9076,21 +9119,23 @@ function workflowFinished(stateContent: string, scope: string): boolean {
 function composedPlanChangeStep(
   flags: ParsedFlags,
   scope: string,
-  kept: PlanChanges,
+  kept: ApprovedComposerPlan,
+  projectDir: string,
   described = false,
 ): PrintDirective | null {
   const typed = flags.planChanges;
   if (!typed || flags.storedPlanChanges || !flags.request) return null;
-  if (sameStageChanges(typed, kept)) return null;
-  const approval = composedApprovalCommand(flags, scope, kept, described);
+  if (sameStageChanges(typed, kept.changes)) return null;
+  const approval = composedApprovalCommand(flags, scope, kept, projectDir, described);
   return printDirective(
     `Nothing is created yet: the stage changes typed here (${stageChangesListed(typed)}) are not those of the plan ` +
-      `the composer proposed for this request, which its gate showed (${scope} with ${stageChangesListed(kept)}). ` +
+      `the composer proposed for this request, which its gate showed (${scope} with ${stageChangesListed(kept.changes)}). ` +
       "Read the person's reply at the gate. If they asked for these changes, they edited the plan: dispatch the " +
       "composer again to apply them, as composer.md says for an edit, and show them the revised plan; its approval " +
       "creates it. If they approved the plan " +
-      `as shown, run \`${approval}\`${described ? ", with the same creationDescription as one shell-safe argument," : ""} ` +
-      "and follow what it returns: it creates that plan.",
+      `as shown, run \`${approval}\`${described ? ", with the same creationDescription as one shell-safe argument" : ""}, ` +
+      "adding the flag for any setting their reply asked for in their own words, and follow what it returns: it " +
+      "creates that plan.",
   );
 }
 
@@ -9125,14 +9170,9 @@ function unseenComposedPlanStep(
   const typed = flags.planChanges ?? { skip: [], add: [] };
   const isTyped = (plan: KeptComposerPlan): boolean => plan.scope === scope && sameStageChanges(typed, plan.changes);
   const typedPlan = `${scope} with ${stageChangesListed(typed)}`;
-  // The shown plan's own values, from the record, never one typed here: which
-  // typed value is the person's is the agent's reading of their reply. A
-  // setting they asked for earlier in this chat still comes from their words.
   const approvalOf = (shown: KeptComposerPlan): string => {
-    const asShown: ParsedFlags = { ...flags, depth: undefined, review: undefined, changeControl: undefined, ceremony: undefined };
-    fillApprovedPlanSettings(asShown, shown, projectDir);
     markComposerPlanNamed(projectDir, requests);
-    return `\`${composedApprovalCommand(asShown, shown.scope, shown.changes, described)}\`` +
+    return `\`${composedApprovalCommand(flags, shown.scope, shown, projectDir, described)}\`` +
       (described ? ", with the same creationDescription as one shell-safe argument" : "");
   };
   const planOf = (plan: KeptComposerPlan): string => `${plan.scope} with ${stageChangesListed(plan.changes)}`;
@@ -9204,10 +9244,21 @@ const stageChangesListed = (changes: PlanChanges): string =>
     ...(changes.add.length > 0 ? [`add ${changes.add.join(", ")}`] : []),
   ].join("; ") || "no stage changes";
 
-// The command that creates a composed plan as its gate showed it: its scope and
-// lists, the flags typed with this creation, the same request.
-function composedApprovalCommand(flags: ParsedFlags, scope: string, changes: PlanChanges, described: boolean): string {
-  const carried = carriedRoutingFlags({ ...flags, planChanges: changes });
+// The command that creates a composed plan as its gate showed it: its scope,
+// lists, depth, review level, ceremonies and Guard Policy from the record, never
+// those typed here (which typed value is the person's is the agent's reading of
+// their reply; a setting they asked for earlier in this chat still comes from
+// their words), and the other flags typed with this creation, the same request.
+function composedApprovalCommand(
+  flags: ParsedFlags,
+  scope: string,
+  shown: ApprovedComposerPlan,
+  projectDir: string,
+  described: boolean,
+): string {
+  const asShown: ParsedFlags = { ...flags, depth: undefined, review: undefined, changeControl: undefined, ceremony: undefined };
+  fillApprovedPlanSettings(asShown, shown, projectDir);
+  const carried = carriedRoutingFlags({ ...asShown, planChanges: shown.changes });
   return `${aidlcToolInvocation("orchestrate")} next --scope ${scopeArg(scope)}` +
     `${flags.newIntent ? " --new-intent" : ""}${carried.newWork}${carried.planChanges} --request ${flags.request}` +
     (described ? " -- <creationDescription>" : "");
@@ -9281,7 +9332,7 @@ function createPrintDirective(
     ? approvedComposerPlan(projectDir, requests, scope, composerPlanSeen(projectDir))
     : null;
   if (approved) {
-    const step = composedPlanChangeStep(flags, scope, approved.changes);
+    const step = composedPlanChangeStep(flags, scope, approved, projectDir);
     if (step) return step;
     const changed = approved.changes.skip.length > 0 || approved.changes.add.length > 0;
     const asApproved = flags.planChanges !== undefined || !changed;
@@ -15307,7 +15358,7 @@ function routeNext(agentArgs: string[], projectDir: string | undefined): void {
       : null;
     const step = composedScope
       ? unseenComposedPlanStep(flags, composedScope, questionDir, [composition.id], true) ??
-        (kept ? composedPlanChangeStep(flags, composedScope, kept.changes, true) : null)
+        (kept ? composedPlanChangeStep(flags, composedScope, kept, questionDir, true) : null)
       : null;
     if (step) {
       emit(step);
@@ -20875,6 +20926,9 @@ function unitBoardRows(
   const signOffWaits = leadsHere ? ", waiting for your sign-off" : ", waiting for the lead's sign-off";
   const home = homeLocation(stateContent) === null ? null : leftForTakesAtHome(projectDir, overview);
   const left = home?.units ?? new Set<string>();
+  // Nobody can take a Unit before the lead shares the plan: the rows a team
+  // could otherwise take say so.
+  const planNotShared = home !== null && planNotSharedHere(projectDir);
   // The lead's own build-here claims are built here, done ones too (leadsOwnClaims).
   const own = new Set([...(overview?.walked ?? []), ...(home?.own ?? [])]);
   const done = (unit: string): boolean => {
@@ -20920,7 +20974,11 @@ function unitBoardRows(
     if (team === null && left.has(unit) && waitsHere.length > 0) {
       return { unit, team: "waiting", status: `can be taken once ${namesInProse(waitsHere)} ${waitsHere.length === 1 ? "is" : "are"} in ${mainName}` };
     }
-    if (team === null && left.has(unit)) return { unit, team: null, status: "waiting for someone to take it" };
+    if (team === null && left.has(unit)) {
+      return planNotShared
+        ? { unit, team: "waiting", status: "the plan is not shared yet" }
+        : { unit, team: null, status: "waiting for someone to take it" };
+    }
     if (team === null) {
       const waits = (dependencies.get(unit) ?? []).filter((dep) => !done(dep));
       return { unit, team: "here", status: unitHereStatus(standing.get(unit), waits) };
