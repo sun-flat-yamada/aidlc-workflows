@@ -6725,6 +6725,15 @@ export function notesAloneForMain(projectDir: string): boolean {
   return skeletonCodeName(projectDir) === null && planWithTheTeams(projectDir);
 }
 
+// The lead's own work, at the lead's checkout, whose plan this computer keeps
+// no copy of and of which nobody has taken a Unit (a take of solo work needs
+// no share): nobody can take a Unit of it yet. The board's rows, status's
+// Current Stage and the plan-approval guard's wait line say so.
+export function planNotSharedHere(projectDir: string): boolean {
+  return !planMadeElsewhere(projectDir) && leadsOwnTeamWork(projectDir) && planUnitsKept(projectDir) === null &&
+    !hasAnyUnitClaimRefs(projectDir);
+}
+
 // The lead's own work that teams build each Unit of (not a Unit's build).
 export function leadsOwnTeamWork(projectDir: string): boolean {
   try {
@@ -6877,6 +6886,8 @@ function planBranchMerged(pd: string, target: { remote: string; branch: string }
 // Only then is the remote read, quietly, so its merge is seen with no fetch of
 // the person's. The waiting states hold while a team's clone cannot take
 // Units yet (planUnshared): a later share's offer is put, and the board stays.
+// Where the share is the plan's own ref alone (sharesPlanRef), the committed
+// state waits for the plan to be shared first.
 // `offer` is the once-mark of the offer due now, if any.
 export type PlanWait =
   | { state: "committed"; offer: string | null }
@@ -6910,6 +6921,9 @@ export function planWait(projectDir: string): PlanWait | null {
     if (!isReadOnlyEngineProbe()) CHECKOUT_STEPS.fetch.run(pd, target.remote, target.branch);
     const ahead = noted();
     if (ahead !== null && headInByContent(pd, `refs/remotes/${target.remote}/${target.branch}`) !== true) {
+      // The share is the plan's own ref alone and the plan is not shared yet: its share comes
+      // first (planRefShareOffer), and the branch for AI-DLC's notes once it is shared.
+      if (sharesPlanRef(pd) && planUnshared(pd, target)) return null;
       const due = teamHandoverMarkName("plan-branch", ahead[0].slice(0, 12));
       const offer = engineAskMark(pd, due) === null ? due : null;
       return offer === null && !codeWaits(pd, target) ? null : { state: "committed", offer };
@@ -8548,7 +8562,8 @@ export function planInOwnRepo(projectDir: string, address: string | null): boole
 // refused, a push the remote refused) keeps what it committed and leaves both
 // offers due again (their marks cleared), so the next step asks again instead
 // of building here; a plan's share a host's rule refuses is said once instead,
-// and the next step offers to put it on a branch of its own. `--branch`: the
+// and the next step offers to put it on a branch of its own (where the share is
+// the plan's own ref alone, once the plan is shared: planWait). `--branch`: the
 // plan on that branch, pushed for a pull request (putPlanOnItsBranch);
 // `--back`: from that branch onto the integration branch once the plan is in
 // it (planBranchBack).
@@ -8761,7 +8776,8 @@ function shareMain(args: string[], projectDir?: string): void {
   // not put again at this head (landingPushRefusedHere). The plan's share, on a
   // branch that had nothing else the remote lacked, is noted with its commit
   // and counts as done here: the next step offers once to put it on a branch
-  // of its own (planWait); otherwise the person's own way on.
+  // of its own (planWait; where the share is the plan's own ref alone, once the
+  // plan is shared); otherwise the person's own way on.
   if (!pushed.ok && refusedByHostRule(pushed.stderr)) {
     if (!planOnly) clearTeamHandoverMarks(pd, ["share", "push"]);
     // Main's rule refused the lead's words for main too, the plan shared: said once.
@@ -14976,6 +14992,31 @@ function remotesNotAt(dir: string, planAddress: string): string[] {
     .filter((name) => !sameGitAddress(git(dir, ["remote", "get-url", name]).stdout.trim(), planAddress));
 }
 
+// The `--remote` pairs for pushing a Unit's build to the person's fork: each
+// repository its Code Generation wrote whose clone here has one remote that is
+// not the plan's address for it, where the push does not go there already. A
+// repository whose push remote is the person's to pick (pushRemotesToPick) has
+// its remotes named by the push question itself. Local reads only; none where
+// anything does not read.
+export function pushForkRemotes(pd: string, stateContent: string): string[] {
+  try {
+    const build = unitBuildOf(stateContent);
+    if (build === null) return [];
+    const manifest = readUnitSourceManifest(pd, "code-generation", build.unit);
+    if (!manifest.ok) return [];
+    const branch = unitBranchOf(stateContent, build.unit);
+    return [...unitWriteTargets(pd, manifest.manifest.writes)].flatMap(([repo, { dir }]) => {
+      const address = planEntryOf(pd, build, repo)?.address;
+      if (!address || !isGitRepoDir(dir)) return [];
+      const fork = forkRemoteOf(dir, address);
+      const goes = pushRemoteOf(dir, branch);
+      return fork === null || typeof goes !== "string" || goes === fork ? [] : [`${repo}=${fork}`];
+    });
+  } catch {
+    return [];
+  }
+}
+
 // For the agent, after a line asking for the person's fork: on an address,
 // that one remote added to their clone on their word, then the push to it.
 function forkRemoteWay(pd: string, repo: string, push: string): string {
@@ -16500,7 +16541,8 @@ export function buildClaimNotes(projectDir: string, stateContent: string, sessio
     }
   }
   // A Unit it started early on that is now done is offered as the move onto
-  // the integration branch (earlyBaseMerged), not as a line.
+  // the integration branch (earlyBaseMerged, while the build's own Unit is
+  // not done), not as a line.
   // One that changed none of this Unit's repos left nothing here on its branch.
   for (const dep of buildEarlyOn(projectDir, build, mine)) {
     const theirs = claims.get(dep.unit)?.payload;
@@ -16640,8 +16682,8 @@ export function otherBuildsTurnedDown(
   return found;
 }
 
-// The Units this build started early on that are now done at the home, and
-// in each repo it started early in and is not on the integration branch yet,
+// The Units this build started early on that are now done at the home, while
+// its own Unit is not, and in each repo it started early in and is not on the integration branch yet,
 // the git that moves it there for the way that repo merged the Unit: after a
 // merge that kept its commits, a plain rebase; after a squash or a host's
 // rebase (new commits), only the build's own commits, from the head it
@@ -16668,7 +16710,7 @@ export function earlyBaseMerged(
   }
   const branch = unitBranchOf(stateContent, build.unit);
   const earlyOn = buildEarlyOn(projectDir, build, claims.get(build.unit));
-  if (earlyOn.length === 0 || takeStanding(projectDir, build).state === "aside") return [];
+  if (earlyOn.length === 0 || claims.get(build.unit)?.payload.done || takeStanding(projectDir, build).state === "aside") return [];
   return earlyOn.flatMap((dep) => {
     const theirs = claims.get(dep.unit)?.payload;
     if (!theirs?.done || skip(dep.unit)) return [];

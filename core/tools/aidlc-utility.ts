@@ -80,7 +80,7 @@ import {
 } from "./aidlc-guard-switch.ts";
 import { compareVersions, projectPinnedVersion, VERSION_ID } from "./aidlc-channel.ts";
 import { main as pluginBuildMain } from "./aidlc-plugin-build.ts";
-import { droppedPluginRegistrations } from "./aidlc-plugin-emit.ts";
+import { DROPPED_PLUGINS_FOLDER, droppedPluginRegistrations, unreadableDroppedPluginsNote } from "./aidlc-plugin-emit.ts";
 import { main as pluginTestMain } from "./aidlc-plugin-test.ts";
 import { main as pluginValidateMain } from "./aidlc-plugin-validate.ts";
 import {
@@ -185,7 +185,9 @@ import {
   insideGitRepository,
   instructionFileDoctorCheck,
   openCodeGlobalShortFormNote,
+  runtimeCommandFiles,
   runtimeDoctorChecks,
+  runtimeRequirements,
   workspaceShellRefreshCommand,
 } from "./aidlc-config-diagnostics.ts";
 import {
@@ -194,6 +196,7 @@ import {
   archiveEndLines,
   archivesWithSharedPlan,
   planEndNow,
+  planNotSharedHere,
   main as unitMain,
 } from "./aidlc-unit.ts";
 import {
@@ -2313,7 +2316,9 @@ To get started:
     ? currentStage
     : stageLabel(currentEntry, currentEntry.slug) ?? "this stage";
   const stageDisplay = waitsHere
-    ? "none here: the Units left are taken or open to take (below)"
+    ? planNotSharedHere(projectDir)
+      ? "none here: the plan is not shared yet, so nobody can take the Units left (below)"
+      : "none here: the Units left are taken or open to take (below)"
     : currentEntry
     ? `${currentName} (${currentEntry.number})`
     : currentStage;
@@ -4266,6 +4271,30 @@ function hostRegistrationFiles(projectDir: string, harnessDir: string, harnessNa
   return files;
 }
 
+// The native trust row's fix. A refresh names the harness: in a project already
+// set up, `config` alone at a terminal can walk the setup choices instead of
+// refreshing. The harness named is the one config reads the project as (its
+// projection stamp, else harness.json); a project config cannot read gets the
+// command with no harness named. A refresh can leave a Bun-shaped entry it did
+// not write (a hook the person added, a hook file no release shipped), so the
+// files that hold one are named for the person to see it and decide.
+function nativeTrustFix(projectDir: string, harnessDir: string, entries: number, files: readonly string[]): string {
+  let installed: ProjectHarness | undefined;
+  try {
+    installed = discoverProjectHarnesses(projectDir).find((harness) => harness.harnessDir === harnessDir);
+  } catch {
+    installed = undefined;
+  }
+  const refresh = `refresh the project with \`${aidlcInvocation()} config${
+    installed ? ` --harness ${typedHarnessName(installed.distribution)}` : ""
+  }\``;
+  if (files.length === 0) return refresh;
+  const one = entries === 1;
+  return `${refresh}; the Bun-shaped entr${one ? "y is" : "ies are"} in ${preloadList(files)}, and if ${
+    one ? "it is" : "one is"
+  } still there after the refresh, keep it if you added it on purpose (this row then stays incomplete), or change or remove it there`;
+}
+
 // What a folder's bunfig.toml preloads for a script (its top-level `preload`;
 // `[test] preload` reaches only `bun test`), as the file has it, or null.
 function scriptPreloads(folder: string): string[] | null {
@@ -4487,6 +4516,14 @@ export async function collectDoctorReport(
       const trustFiles = hostRegistrationFiles(projectDir, currentHarnessDir, currentHarnessName);
       const agentsDir = join(harnessRoot, "agents");
       const personaCommands: string[] = [];
+      const bunShaped = (command: string): boolean =>
+        /\bbun\s+[^\n]*(?:\/(?:tools|hooks)\/aidlc|\\?\.kiro\/tools\/)/.test(command);
+      // The files that hold a Bun-shaped entry, for the fix to name: a refresh
+      // can leave an entry it did not write, and the person then finds it there.
+      const bunShapedFiles = new Set<string>();
+      const noteBunShaped = (path: string, found: readonly string[]): void => {
+        if (found.some(bunShaped)) bunShapedFiles.add(relative(projectDir, path).split(sep).join("/"));
+      };
       if (existsSync(agentsDir)) {
         // Kiro's Markdown agents grant their shell commands in frontmatter
         // permissions rules rather than in JSON. Only the conductor's grant
@@ -4497,6 +4534,7 @@ export async function collectDoctorReport(
           try {
             const allows = markdownShellAllows(readFileSync(join(agentsDir, name), "utf-8"));
             (isKiroConductorAgentFile(name) ? commands : personaCommands).push(...allows);
+            noteBunShaped(join(agentsDir, name), allows);
           } catch {
             // Existing structure checks report unreadable agent files.
           }
@@ -4506,6 +4544,7 @@ export async function collectDoctorReport(
         if (!existsSync(path)) continue;
         try {
           const parsed = JSON.parse(readFileSync(path, "utf-8"));
+          const before = commands.length;
           collectCommands(parsed);
           const allowed = (parsed as {
             toolsSettings?: { execute_bash?: { allowedCommands?: unknown } };
@@ -4519,13 +4558,12 @@ export async function collectDoctorReport(
           if (Array.isArray(permissions)) {
             commands.push(...permissions.filter((entry): entry is string => typeof entry === "string"));
           }
+          noteBunShaped(path, commands.slice(before));
         } catch {
           // Existing structure checks report malformed host configuration.
         }
       }
-      const legacy = [...commands, ...personaCommands].filter((command) =>
-        /\bbun\s+[^\n]*(?:\/(?:tools|hooks)\/aidlc|\\?\.kiro\/tools\/)/.test(command)
-      );
+      const legacy = [...commands, ...personaCommands].filter(bunShaped);
       let nativeHooks = commands.some((command) =>
         ["hook", "adapter", "statusline"].some((noun) =>
           command.includes(`${TRUSTED_COMMAND_PREFIX} ${noun}`)
@@ -4588,18 +4626,47 @@ export async function collectDoctorReport(
         );
       }
       const nativeTrustReady = legacy.length === 0 && nativeHooks && nativePermission;
-      results.push({
-        pass: nativeTrustReady,
-        label: nativeTrustReady
-          ? "Native command trust: host hooks and permission entries select the installed `aidlc` command" +
-            (everyBashAllowed ? "; your Claude Code settings also allow every Bash command without asking (`Bash` in .claude/settings.json)" : "")
-          : `Native command trust is incomplete: ${legacy.length} Bun-shaped entr${
-            legacy.length === 1 ? "y" : "ies"
-          }, native hooks ${nativeHooks ? "present" : "missing"}, native permission/trust ${
-            nativePermission ? "present" : "missing"
-          }`,
-        fix: `refresh the project with \`${aidlcInvocation()} config\``,
-      });
+      // A project the copy channel set up runs AI-DLC on Bun by design, so its
+      // entries are Bun-shaped on purpose: this row is for one that runs on the
+      // installed command. A dropped plugin's own registration runs on either,
+      // so it is left out here as it is from the files above.
+      const pluginOwned = new Set(
+        droppedPluginRegistrations(projectDir, currentHarnessDir).map((rel) => join(projectDir, rel)),
+      );
+      // Only Kiro projects hold dropped plugins.
+      const unreadablePlugins = currentHarnessDir === ".kiro" ? unreadableDroppedPluginsNote(projectDir, currentHarnessDir) : null;
+      const runsOn = runtimeRequirements(
+        runtimeCommandFiles(projectDir, currentHarnessDir).filter((file) => !pluginOwned.has(file)),
+      );
+      if (runsOn.aidlc || !runsOn.bun) {
+        results.push({
+          pass: nativeTrustReady,
+          label: nativeTrustReady
+            ? "Native command trust: host hooks and permission entries select the installed `aidlc` command" +
+              (everyBashAllowed ? "; your Claude Code settings also allow every Bash command without asking (`Bash` in .claude/settings.json)" : "")
+            : `Native command trust is incomplete: ${legacy.length} Bun-shaped entr${
+              legacy.length === 1 ? "y" : "ies"
+            }, native hooks ${nativeHooks ? "present" : "missing"}, native permission/trust ${
+              nativePermission ? "present" : "missing"
+            }`,
+          // A dropped plugin's registrations in the hooks folder count here while
+          // its folder cannot be read, so reading it comes first (the Dropped
+          // plugins row below says why).
+          fix: `${
+            unreadablePlugins !== null && [...bunShapedFiles].some((file) => file.startsWith(`${currentHarnessDir}/hooks/`))
+              ? `make ${currentHarnessDir}/${DROPPED_PLUGINS_FOLDER} readable for your user first and run doctor again; if this row still fails, `
+              : ""
+          }${nativeTrustFix(projectDir, currentHarnessDir, legacy.length, [...bunShapedFiles].sort())}`,
+        });
+      }
+      if (unreadablePlugins !== null) {
+        results.push({
+          pass: false,
+          severity: "warn",
+          label: `Dropped plugins: ${unreadablePlugins}`,
+          fix: "make that folder readable for your user, then run doctor again",
+        });
+      }
     }
   } else {
     results.push({
@@ -12061,10 +12128,14 @@ function resolveCodekbRepo(
   };
 }
 
+// The --paths of codekb-snapshot, codekb-publish and codekb-scope-diff --mint.
+// On Windows a backslash separates folders, as git reads it there, so `.\` and
+// `src\a\` are read as `./` and `src/a/`, the form a scope block records; on
+// Linux and macOS a backslash is part of a name and is kept.
 function codekbPaths(flags: Record<string, string>, command: string): string[] {
   const paths = (flags.paths ?? "")
     .split(",")
-    .map((path) => path.trim())
+    .map((path) => toPosix(path.trim()))
     .filter((path) => path !== "");
   if (paths.length === 0) {
     die(`${command}: pass --paths <comma-separated repo-relative paths>`);
@@ -12433,7 +12504,7 @@ function handleCodekbPublish(
   const sourcePaths = codekbPaths(flags, "codekb-publish");
   const candidate = readCodekbCandidate(projectDir, flags.staged);
   for (const path of candidate.scope.analyzedPaths) {
-    if (!sourcePaths.includes("./") && !scopePathCovered(sourcePaths, path)) {
+    if (!sourcePaths.includes("./") && !scopePathCovered(sourcePaths, toPosix(path))) {
       die(
         `codekb-publish: snapshot paths do not cover candidate analyzed path "${path}"; ` +
           `take a fresh codekb-snapshot over the complete candidate scope`,
@@ -12628,13 +12699,7 @@ function handleCodekbScopeDiff(projectDir: string, flags: Record<string, string>
   const fingerprintExcludes = codekbFingerprintExcludes(projectDir, repoDir);
 
   if (flags.mint === "true") {
-    const paths = (flags.paths ?? "")
-      .split(",")
-      .map((p) => p.trim())
-      .filter((p) => p !== "");
-    if (paths.length === 0) {
-      die("codekb-scope-diff --mint: pass --paths <comma-separated repo-relative paths>");
-    }
+    const paths = codekbPaths(flags, "codekb-scope-diff --mint");
     const fp = codekbScopeFingerprint(repoDir, paths, fingerprintExcludes) ?? "unknown";
     if (asJson) process.stdout.write(`${JSON.stringify({ repo, fingerprint: fp, paths })}\n`);
     else process.stdout.write(`${fp}\n`);
