@@ -40,7 +40,7 @@ import {
   enclosingProjectDir,
   isCompiledExecutable,
   kiroTreeLayout,
-  packagedDistributionRoot,
+  packagedHarnessRoot,
   discoverableRuntimeHarness,
   keepRuntimeHarnessPin,
   pinRuntimeHarness,
@@ -865,13 +865,13 @@ export const ROUTES: readonly Route[] = [
     group: "intent",
     kind: "custom",
     classification: "translation",
-    verbs: ["list", "switch", "<name>", "create", "archive", "unarchive", "add-repo", "remove-repo", "set-repos", "add-checkout", "remove-checkout"],
+    verbs: ["list", "switch", "<name>", "create", "archive", "unarchive", "delete", "add-repo", "remove-repo", "set-repos", "add-checkout", "remove-checkout"],
     custom: "workspace",
     ...PUBLIC_ENGINE,
     human: [
       {
-        command: "intent [list|switch|create|archive|unarchive|add-repo|remove-repo|set-repos|add-checkout|remove-checkout]",
-        summary: "list, switch, create, archive, or unarchive intent context; add or remove one of its sibling repos or recorded checkouts, or set exactly which repos it covers",
+        command: "intent [list|switch|create|archive|unarchive|delete|add-repo|remove-repo|set-repos|add-checkout|remove-checkout]",
+        summary: "list, switch, create, archive, unarchive, or delete intent context; add or remove one of its sibling repos or recorded checkouts, or set exactly which repos it covers",
       },
     ],
     all: [
@@ -881,6 +881,7 @@ export const ROUTES: readonly Route[] = [
       "create [args]",
       "archive <name> [--reason <text>]",
       "unarchive <name>",
+      "delete <name>",
       "add-repo <name> [--path <folder>] [--url <address>] [--reason <text>]",
       "remove-repo <name>",
       "set-repos <name,...> | --all",
@@ -952,6 +953,7 @@ export const ROUTES: readonly Route[] = [
       "set guard.reviewer-scope",
       "get",
       "list",
+      "kept",
     ],
     custom: "config",
     ...PUBLIC_ENGINE,
@@ -974,6 +976,8 @@ export const ROUTES: readonly Route[] = [
       "set guard.reviewer-scope": "config-change",
       get: "config-get",
       list: "config-list",
+      // A Unit's take and carry-on only (keptOnBuild in aidlc-unit.ts): what the chat kept for its next work, put on the build.
+      kept: "config-kept",
     },
     human: [
       { command: "config get <key>", summary: "print supported project configuration" },
@@ -1353,19 +1357,6 @@ function kasAdapter(action: Extract<Action, { type: "adapter" }>): boolean {
   return action.harness === "kiro" && kiroTreeLayout(dirname(dirname(action.path))) === "kas";
 }
 
-// The distribution name can come from project metadata and the harness
-// directory from the environment, so the packaged path counts only when each is
-// one directory inside the executable's runtime/ tree. Anything else resolves
-// to no file, which the callers report as not available.
-function packagedHarnessRoot(runtimeLeaf: string, harness?: AdapterHarness): string {
-  const runtimeDir = join(dirname(process.execPath), "runtime");
-  const distributionRoot = packagedDistributionRoot(runtimeLeaf, harness);
-  const harnessRoot = join(distributionRoot, runtimeLeaf);
-  return dirname(distributionRoot) === runtimeDir && dirname(harnessRoot) === distributionRoot
-    ? harnessRoot
-    : "";
-}
-
 function packagedHookPath(file: string, runtimeLeaf: string, harness?: AdapterHarness): string {
   const harnessRoot = packagedHarnessRoot(runtimeLeaf, harness);
   return harnessRoot ? join(harnessRoot, "hooks", file) : "";
@@ -1545,6 +1536,17 @@ export function copyChannelDispatcherCommands(): string[] {
     ]),
     ...RECORDABLE_PROJECT_BYPASSES.map((name) => `config flags --clear-bypass ${name} --yes`),
   ];
+}
+
+// The dispatcher's public commands, outside its engine namespace, that a Claude
+// Code install also pre-approves bare and followed by any words, each as a step
+// hands it to the agent: the team board, which `/aidlc team-board` runs as
+// `team-board [--snapshot] [--space <name>] [--intent <name>]`. Each runs what
+// its engine spelling (`engine orchestrate team-board`) runs, which the engine
+// prefix already allows, so the person who asked for the board is not asked
+// again. Only Claude Code's settings carry this list.
+export function claudeDispatcherPrefixes(): string[] {
+  return ["team-board"];
 }
 
 export function renderHumanHelp(): string {
@@ -2106,7 +2108,7 @@ function handleWorkspace(argv: string[]): Action {
 
 function handleConfig(route: Route, argv: string[]): Action {
   const verb = argv[1];
-  if (verb === "get" || verb === "list") {
+  if (verb === "get" || verb === "list" || verb === "kept") {
     const target = route.targets?.[verb];
     if (target) return { type: "delegate", tool: TOOLS.utility, args: [target, ...argv.slice(2)] };
   }
