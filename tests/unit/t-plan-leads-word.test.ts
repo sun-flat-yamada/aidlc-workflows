@@ -983,6 +983,48 @@ describe("the walking skeleton's code", () => {
     expect(skeletonCodeInMain(home.dir, "skeleton")).toBe(false);
     git(home.dir, ["push", "-q", "origin", "aidlc-plan-skeleton:main"]);
     expect(skeletonCodeInMain(home.dir, "skeleton")).toBe(true);
+    // Each side is read in one git call for every 8,000 characters of paths: a folder claimed with its slash and a
+    // file in it claimed too, names a shell or a pattern would read as more than text, and a second call's paths give
+    // the answer they give read one file at a time.
+    // The accented name is built from its code points, so this file keeps to keyboard characters.
+    const accented = `src/unicod${String.fromCharCode(0xe9)}-na${String.fromCharCode(0xef)}ve.ts`;
+    const odd = ["src/with space [id] {brace} #hash +plus 'quote'.ts", accented, "src/-leading-dash.ts"];
+    const many = Array.from({ length: 130 }, (_, n) => `lib/batch/a-long-file-name-to-fill-the-command-line-of-the-call-${String(n).padStart(3, "0")}.ts`);
+    mkdirSync(join(home.dir, "lib", "batch"), { recursive: true });
+    for (const path of [...odd, ...many]) writeFileSync(join(home.dir, path), `export const at = ${JSON.stringify(path)};\n`);
+    const writes = [{ path: "src/" }, { path: "src/skeleton.ts" }, ...[...odd, ...many].map((path) => ({ path }))];
+    writeFileSync(manifest, `${JSON.stringify({ stage: "code-generation", unit: "skeleton", version: 1, writes }, null, 2)}\n`);
+    const commit = (message: string): void => {
+      git(home.dir, ["add", "-A"]);
+      git(home.dir, ["commit", "-q", "-m", message]);
+    };
+    commit("more of the skeleton");
+    git(home.dir, ["push", "-q", "origin", "aidlc-plan-skeleton"]);
+    expect(skeletonCodeInMain(home.dir, "skeleton")).toBe(false);
+    git(home.dir, ["push", "-q", "origin", "aidlc-plan-skeleton:main"]);
+    expect(skeletonCodeInMain(home.dir, "skeleton")).toBe(true);
+    // The folder is compared whole: a file in it that no claim names, committed here and not on main, holds it back.
+    writeFileSync(join(home.dir, "src", "unnamed.ts"), "export const unnamed = 1;\n");
+    commit("a file in the skeleton's folder");
+    expect(skeletonCodeInMain(home.dir, "skeleton")).toBe(false);
+    git(home.dir, ["push", "-q", "origin", "aidlc-plan-skeleton:main"]);
+    expect(skeletonCodeInMain(home.dir, "skeleton")).toBe(true);
+    // The second call's last file, changed here and not on main, holds it back.
+    writeFileSync(join(home.dir, many[many.length - 1]), "export const at = 2;\n");
+    commit("the last file changed");
+    expect(skeletonCodeInMain(home.dir, "skeleton")).toBe(false);
+    git(home.dir, ["push", "-q", "origin", "aidlc-plan-skeleton:main"]);
+    expect(skeletonCodeInMain(home.dir, "skeleton")).toBe(true);
+    // A path the one call does not list (as a name spelled other than the tree spells it, or every path of a call
+    // that fails) is read the old way, one git rev-parse each, and answers as it did: a git that reads a name ending
+    // in -g and a commit's short id as that commit, where no committed file has the name, finds it, and git ls-tree
+    // lists nothing.
+    const named = `docs/notes-g${git(home.dir, ["rev-parse", "--short=7", "HEAD"])}`;
+    mkdirSync(join(home.dir, "docs"), { recursive: true });
+    writeFileSync(join(home.dir, named), "notes\n");
+    writeFileSync(manifest, `${JSON.stringify({ stage: "code-generation", unit: "skeleton", version: 1, writes: [...writes, { path: named }] }, null, 2)}\n`);
+    const oldRead = (at: string): string => spawnSync("git", ["rev-parse", "--verify", "--quiet", `${at}:${named}`], { cwd: home.dir, encoding: "utf-8", env: GIT_ENV }).stdout.trim();
+    expect(skeletonCodeInMain(home.dir, "skeleton")).toBe(oldRead("HEAD") !== "" && oldRead("refs/remotes/origin/main") === oldRead("HEAD"));
   });
 });
 
@@ -1080,6 +1122,11 @@ describe("the lead's words in a checkout that does not lead the work", () => {
     expect(hookRun(dir, personsChat(chat), { hook_event_name: "UserPromptSubmit", session_id: chat, prompt: words }).status).toBe(0);
   };
   const field = (content: string, name: string) => new RegExp(`^- \\*\\*${name}\\*\\*: ?(.*)$`, "m").exec(content)?.[1]?.trim();
+  // The id of the latest message the chat's prompt hook kept here.
+  const latestMessageOf = (dir: string, chat: string): string => {
+    const turn = readAuditShardEvents(dir).findLast((row) => row.event === "HUMAN_TURN" && auditBlockField(row.block, "Session") === chat);
+    return auditBlockField(turn?.block ?? "", "Message Id") ?? "";
+  };
 
   test("each of the lead's words writes nothing there and asks once whether they lead the work, word for word", () => {
     const { plan, carl } = scene();
@@ -1163,12 +1210,39 @@ describe("the lead's words in a checkout that does not lead the work", () => {
     const tip = tipOf(plan);
     for (const [args, name] of [[["sign-off", "refunds"], "refunds's sign-off"], [["lead-sign-off", "off"], "the sign-off setting"]] as const) {
       say(carl, chat, `${args.join(" ")} please`);
-      const later = run(UNIT, [...args], carl, personsChat(chat));
+      // Turning the sign-off off names the message they asked in, as its step does.
+      const asking = args[0] === "lead-sign-off" ? ["--message", latestMessageOf(carl, chat)] : [];
+      const later = run(UNIT, [...args, ...asking], carl, personsChat(chat));
       expect(later.json?.error, later.out).toBe(`You said you do not lead fixture from here, so ${name} stays with the lead and nothing is written. ` +
         "If you do lead it from here now, say so.");
       expect(String(later.json?.on_yes)).toStartWith("When they say they lead it from here, run `");
     }
     expect(tipOf(plan)).toBe(tip);
+  });
+
+  // Their own typed command is their word for it, also once their yes to
+  // leading the work from here came after it. Each command here runs with a
+  // home folder the case made.
+  test("a typed lead-sign-off off goes after their yes to leading the work from here, by the command put back", () => {
+    const { carl } = scene({ signOff: true, merged: true });
+    const chat = "carl-typed-off";
+    const scratch = tempDir("carl-home");
+    const own: NodeJS.ProcessEnv = { ...personsChat(chat), HOME: scratch, USERPROFILE: scratch };
+    const types = (words: string): void => {
+      Bun.sleepSync(1000 - (Date.now() % 1000) + 20);
+      expect(hookRun(carl, own, { hook_event_name: "UserPromptSubmit", session_id: chat, prompt: words }).status).toBe(0);
+    };
+    types("/aidlc unit lead-sign-off off");
+    const first = run(UNIT, ["lead-sign-off", "off"], carl, own);
+    expect(first.json?.error, first.out).toBe(asked("The sign-off setting", "the lead's to change", "changed it"));
+    const again = wordAgain(String(first.json?.on_yes), "lead-sign-off");
+    types("yes, I lead it from here");
+    const lifted = run(UNIT, ["lead-here"], carl, own);
+    expect(String(lifted.json?.notice), lifted.out).toBe("This checkout carries the work on as yours, the lead's, from here.");
+    next(carl, own);
+    const off = run(UNIT, again, carl, own);
+    expect(off.status, off.out).toBe(0);
+    expect(field(stateOf(carl), "Lead Sign-off")).toBe("off");
   });
 
   test("the writers that carry no word of the person's write nothing there and say nothing", () => {

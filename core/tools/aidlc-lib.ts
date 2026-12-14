@@ -67,6 +67,7 @@ import {
   singleOrSyncUploadLinked,
   singleOrSyncUploadLinkedArtifact,
   typedHarnessName,
+  verificationCommandRecovery,
   WORKSPACE_ENGINE_DIR,
   workspaceEngineFile,
   workspaceEnginePath,
@@ -82,6 +83,7 @@ export {
   repoNameProblem,
   repoNameRefusal,
   SPACE_NAME_REGEX,
+  verificationCommandRecovery,
   WORKSPACE_ENGINE_DIR,
   workspaceEngineFile,
   workspaceEnginePath,
@@ -90,7 +92,15 @@ import { humanTurnMintAllowed, personGitNameField } from "./aidlc-git-name.ts";
 export { humanTurnMintAllowed } from "./aidlc-git-name.ts";
 import { gitCommonDirOf, hasRealGitEntry, isWindowsDeviceName, submoduleLeavesProjectRepo } from "./aidlc-git.ts";
 export { hasRealGitEntry } from "./aidlc-git.ts";
-import { NEXT_VALUELESS_FLAGS, nextFlagTakesFollowing, unitCommandArgv } from "./aidlc-command.ts";
+import {
+  INTENT_VERBS,
+  type IntentLifecycleVerb,
+  isIntentLifecycleVerb,
+  NEXT_VALUELESS_FLAGS,
+  nextFlagTakesFollowing,
+  unitCommandArgv,
+} from "./aidlc-command.ts";
+export { INTENT_VERBS, type IntentLifecycleVerb } from "./aidlc-command.ts";
 import { pluginCommandOnLine, projectPluginCommands } from "./aidlc-plugin-commands.ts";
 import {
   type EngineInvocation,
@@ -180,6 +190,7 @@ import {
   activeIntent,
   activeIntentUuid,
   addPendingPersonLines,
+  agentTerminalHost,
   applicableTeamUnitScopeStamp,
   attemptEventDefinitelyBefore,
   AUDIT_SHARD_FILE_RE,
@@ -207,6 +218,7 @@ import {
   clearSessionProcessTable,
   cloneIdentity,
   cloneIdPath,
+  commandAtPersonsTerminal,
   CONFLICT_START,
   conflictSide,
   copiedAuditBlocks,
@@ -305,7 +317,10 @@ export {
   activeIntent,
   activeIntentUuid,
   addPendingPersonLines,
+  agentHostMark,
+  agentTerminalHost,
   ARCHIVED_INTENT_STATUS,
+  atATerminal,
   attemptEventDefinitelyBefore,
   auditBlockField,
   DECISION_CLOSING_EVENTS,
@@ -338,6 +353,7 @@ export {
   CLONE_ID_FILE,
   cloneIdFileContent,
   cloneIdPath,
+  commandAtPersonsTerminal,
   copiedAuditBlocks,
   delegatedWorktreeIntent,
   displaySlugFromDirName,
@@ -631,7 +647,8 @@ export {
 // imports loadScopeMapping/loadStageGraph from this file). Type-only
 // imports are erased at runtime so they don't create the cycle.
 import { claudeSettingsHookTargets, readRootIntegrations, withoutBom } from "./aidlc-distribution.ts";
-import { clonedRepoListing, mappedRepoDir, readWorkspaceRepos, repoNotThereLine, REPOS_FILE, rootReposManifestIsAidlcs } from "./aidlc-workspace-manifest.ts";
+import { clonedRepoListing, readWorkspaceRepos, repoDir, repoNotThereLine, REPOS_FILE, rootReposManifestIsAidlcs } from "./aidlc-workspace-manifest.ts";
+export { repoDir } from "./aidlc-workspace-manifest.ts";
 import type { subgraphForScope as SubgraphForScope } from "./aidlc-graph.ts";
 import type * as SwarmCheckpoints from "./aidlc-swarm-checkpoints.ts";
 import type { ConstructionEvidence } from "./aidlc-construction-checkpoints.ts";
@@ -1798,29 +1815,11 @@ export const UTILITY_COMMANDS = [
   "resolve-env-scope", "scope-table", "stage-table", "skill-text", "upgrade",
 ] as const;
 
-export const INTENT_VERBS: ReadonlySet<string> = new Set([
-  "list",
-  "switch",
-  "create",
-  "archive",
-  "unarchive",
-  "add-repo",
-  "remove-repo",
-  "set-repos",
-  "add-checkout",
-  "remove-checkout",
-]);
-
 export const SPACE_VERBS: ReadonlySet<string> = new Set([
   "list",
   "switch",
   "create",
 ]);
-
-// The two intent lifecycle verbs that retire and revive a record without
-// touching its files: `archive` moves an in-flight or completed intent to the
-// `archived` status, `unarchive` brings it back to the status it had.
-export type IntentLifecycleVerb = "archive" | "unarchive";
 
 // The verbs that change where a piece of work's code is, by name: `add-repo`
 // and `remove-repo` one of its sibling repos, `set-repos` the whole set (an
@@ -1841,21 +1840,21 @@ export type WorkspaceCommand =
   | { kind: "create-intent"; noun: "intent"; rest: string[] }
   // `rest` carries the verb's trailing flags (`--reason <text>`) through to the
   // utility argv verbatim, the same way `create-intent` forwards its args.
-  | { kind: IntentLifecycleVerb; noun: "intent"; name: string; rest: string[] }
+  | { kind: IntentLifecycleVerb | "delete"; noun: "intent"; name: string; rest: string[] }
   | { kind: IntentRepoVerb; noun: "intent"; name: string; rest: string[] }
   | { kind: "help"; noun: WorkspaceNoun }
   | {
       kind: "error";
       noun: WorkspaceNoun;
       code: "missing-name" | "unexpected-arguments";
-      verb: "switch" | "create" | "space-create" | IntentLifecycleVerb | IntentRepoVerb;
+      verb: "switch" | "create" | "space-create" | IntentLifecycleVerb | "delete" | IntentRepoVerb;
       message: string;
     }
   | { kind: "not-workspace" };
 
 function missingWorkspaceName(
   noun: WorkspaceNoun,
-  verb: "switch" | "create" | "space-create" | IntentLifecycleVerb | IntentRepoVerb,
+  verb: "switch" | "create" | "space-create" | IntentLifecycleVerb | "delete" | IntentRepoVerb,
 ): WorkspaceCommand {
   const usage = verb === "space-create"
     ? "space-create <name>"
@@ -1889,10 +1888,6 @@ function unexpectedWorkspaceArguments(
 
 export function isWorkspaceNoun(token: string | undefined): token is WorkspaceNoun {
   return (WORKSPACE_NOUNS as readonly (string | undefined)[]).includes(token);
-}
-
-function isIntentLifecycleVerb(token: string | undefined): token is IntentLifecycleVerb {
-  return token === "archive" || token === "unarchive";
 }
 
 function isIntentRepoVerb(token: string | undefined): token is IntentRepoVerb {
@@ -1953,7 +1948,7 @@ export function parseWorkspaceCommand(tokens: readonly string[]): WorkspaceComma
     if (verbOrName === "create") {
       return { kind: "create-intent", noun, rest: tokens.slice(2) };
     }
-    if (isIntentLifecycleVerb(verbOrName) || isIntentRepoVerb(verbOrName)) {
+    if (isIntentLifecycleVerb(verbOrName) || verbOrName === "delete" || isIntentRepoVerb(verbOrName)) {
       const name = tokens[2];
       if (name === undefined || (name.startsWith("--") && !(verbOrName === "set-repos" && name === "--all"))) {
         return missingWorkspaceName(noun, verbOrName);
@@ -2005,6 +2000,7 @@ export function workspaceCommandUtilityArgv(
     }
     case "archive":
     case "unarchive":
+    case "delete":
     case "add-repo":
     case "remove-repo":
     case "set-repos":
@@ -2491,8 +2487,9 @@ export function classifyTerminalCommand(argv: string[], projectDir?: string, ses
     // Intent creation mutates workflow state and must remain on the normal
     // engine/conductor/shell path. In particular, Kiro's prompt interceptor has
     // no session_id, while the shell PostToolUse event does; executing creation
-    // off-band would make exact session ownership impossible.
-    if (workspaceCommand.kind === "create-intent") return null;
+    // off-band would make exact session ownership impossible. A delete waits
+    // for the engine's one question, which no seam can ask.
+    if (workspaceCommand.kind === "create-intent" || workspaceCommand.kind === "delete") return null;
     // A switch is terminal only when it is exactly a record's name: words after
     // the name are the agent's to read (the engine hands them over with the
     // switch), and a name that is no record goes to the agent with the noun's
@@ -12062,7 +12059,7 @@ export function blockingSensorOverrideReport(slug: string, result: "awaiting-app
     `--override-blocking-sensors --user-input "${BLOCKING_SENSOR_OVERRIDE_CHOICE}"`;
 }
 
-const GATE_RESOLUTION_EVENTS = new Set([
+export const GATE_RESOLUTION_EVENTS = new Set([
   "GATE_APPROVED",
   "GATE_REJECTED",
   "QUESTION_ANSWERED",
@@ -12089,8 +12086,8 @@ export const MESSAGE_SPENDING_EVENTS: ReadonlySet<string> = new Set([
   // A routing answer sends the words before it to the work they named.
   "REQUEST_ROUTED",
 ]);
-// A question box that came back with nothing picked: Codex returns exactly
-// {"answers":{}} when its box runs out unattended. Nobody answered.
+// A box that ran out, nobody answering: Codex's {"answers":{}}, or Claude
+// Code's with afkTimeoutMs; a person's empty Submit has none.
 export function emptyPickerResult(toolResponse: unknown): boolean {
   let response = toolResponse;
   if (typeof response === "string") {
@@ -12098,7 +12095,7 @@ export function emptyPickerResult(toolResponse: unknown): boolean {
   }
   if (response === null || typeof response !== "object" || Array.isArray(response)) return false;
   const keys = Object.keys(response);
-  if (keys.length !== 1 || keys[0] !== "answers") return false;
+  if (keys.length > 1 && !keys.includes("afkTimeoutMs")) return false;
   const answers = (response as Record<string, unknown>).answers;
   return answers !== null && typeof answers === "object" && !Array.isArray(answers) &&
     Object.keys(answers).length === 0;
@@ -12300,14 +12297,7 @@ export function personSaidProjectType(
 ): boolean {
   if (projectTypeTurnOnRecord(projectDir)) return true;
   if (said === undefined) return false;
-  // Typed by hand: any type import of the setter module from here takes the
-  // tests' typecheck past its heap.
-  const { saidInChat } = require("./aidlc-guard-switch.ts") as {
-    saidInChat(
-      projectDir: string, sessionId: string | null, key: string, value: string | undefined,
-      message?: import("./aidlc-message-store.ts").StoredMessage, selection?: { intent?: string; space?: string },
-    ): { words: string | null } | null;
-  };
+  const { saidInChat } = require("./aidlc-message-store.ts") as typeof import("./aidlc-message-store.ts");
   return saidInChat(projectDir, said.chat, "project-type", said.type, said.message, { intent: said.intent, space: said.space }) !== null;
 }
 
@@ -12921,6 +12911,8 @@ export function authorizedVerificationCommand(
   projectDir: string,
   stateContent: string,
   rows?: AuditShardEvent[],
+  // "elsewhere": the command when it is approved on the record but not in this copy, so a step can name it.
+  approval: "here" | "elsewhere" = "here",
 ): VerificationCommand | null {
   const field = getField(stateContent, VERIFICATION_COMMAND_CHECKPOINT);
   if (!field || !activeIntentUuid(projectDir)) return null;
@@ -12940,30 +12932,17 @@ export function authorizedVerificationCommand(
   const receipts = maximalAttemptEvents(events.filter((row) => row.event === "VERIFICATION_COMMAND_RECORDED"));
   if (receipts.length !== 1) return null;
   const receipt = receipts[0];
-  return attemptEventDefinitelyBefore(workflows[0], receipt) &&
+  if (!(attemptEventDefinitelyBefore(workflows[0], receipt) &&
     auditBlockField(receipt.block, "Checkpoint") === VERIFICATION_COMMAND_CHECKPOINT &&
     auditBlockField(receipt.block, "Command SHA-256") === command.sha256 &&
-    auditBlockField(receipt.block, "User Input") === "Approve"
-    ? command : null;
-}
-
-// The same sequence rides with an unauthorized checkpoint and its refusals.
-// Registering the question after showing it loses the reply to that question.
-export function verificationCommandRecovery(
-  stage = "<stage>",
-  logInvocation = aidlcToolInvocation("log"),
-  stateInvocation = aidlcToolInvocation("state"),
-): string {
-  const identity = `--stage ${quoteCommandArgument(stage)} --checkpoint verification-command --command-file verification-command.txt`;
-  return "If this command already has a current approval receipt, apply it without asking again. Otherwise, " +
-    "write the proposed command to <record>/verification-command.txt with the harness file-write tool (never shell echo or a heredoc); never interpolate repo-derived command text into a shell line. " +
-    `Before showing the question, register it with \`${logInvocation} decision ${identity} ` +
-    '--decision "Use this command to verify each completed Unit?" --options "Approve,Request Changes"`. ' +
-    "Show the returned canonical command and the question with its choices, then end the turn and wait for the person's reply. " +
-    "If that question is already pending, keep it: do not register it again after the reply. " +
-    `Record the choice they made with \`${logInvocation} answer ${identity} --details '<their choice>'\`. ` +
-    "Both commands find the session they run in. Only an Approve receipt authorizes " +
-    `\`${stateInvocation} set-construction-verification-command --command-file verification-command.txt\`.`;
+    auditBlockField(receipt.block, "User Input") === "Approve")) return null;
+  // Nobody is asked in an unattended run: the approval on the record stands.
+  if (!humanTurnMintAllowed()) return approval === "here" ? command : null;
+  // A row that came with the project, its shard's name included, says nothing of where it was approved: the command
+  // runs in this copy once the person approved it here, which this copy's own list keeps.
+  const here = (require("./aidlc-construction-checkpoints.ts") as typeof import("./aidlc-construction-checkpoints.ts"))
+    .commandApprovedHere(projectDir, command.sha256);
+  return here === (approval === "here") ? command : null;
 }
 
 export const CONSTRUCTION_POLICY_CHECKPOINT = "Construction Policy";
@@ -21037,10 +21016,7 @@ export function legacyParkedRefPrefix(slug: string): string {
 // repos.json gives them a `path`: beside the workspace, elsewhere on disk, or the
 // workspace folder itself. An intent records the repos it touches in its
 // intents.json row (`repos`); construction targets a specific one with
-// `--repo <name>`.
-//
-// repoDir resolves the on-disk dir for a repo name; it does NOT validate that the
-// dir exists or is a git repo (the caller does, where the git op runs).
+// `--repo <name>`. repoDir (aidlc-workspace-manifest.ts) resolves a repo's folder.
 
 // The shape of a name the engine coins itself (folderRepoName): letters,
 // digits, ".", "_" and "-", starting with a letter or digit. A repo folder's own
@@ -21049,15 +21025,6 @@ export const REPO_NAME_REGEX = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 export function isValidRepoName(name: string): boolean {
   return repoNameProblem(name) === null;
-}
-
-// Where a repo's checkout lives: the one resolver. The `path` repos.json (or
-// one person's repos.local.json) gives it, against the workspace ("." is the
-// workspace itself); else the immediate child `<workspace>/<name>`.
-// A path written on Windows ("..\\billing") reads the same on every platform.
-export function repoDir(projectDir: string, repoName: string): string {
-  const mapped = readWorkspaceRepos(projectDir).entries.get(repoName)?.path;
-  return mapped === undefined ? join(projectDir, repoName) : mappedRepoDir(projectDir, mapped);
 }
 
 // The repo is the workspace folder itself (repos.json gives it `"path": "."`).
@@ -28065,76 +28032,6 @@ export function hooksOffAgentStep(projectDir?: string, next?: string, keep?: () 
   const entry = kept === null ? undefined : `${entrySkillInvocation()} --request ${kept}`;
   return `${HOOKS_OFF_AGENT_RULES} ${fillHookActivationText(step, startedInside !== null ? project : projectDir, next, entry)}`;
 }
-
-/**
- * This command is one the person typed at their own terminal: both ends of it are
- * a terminal, nothing marks it as a chat's own command (no hook-injected session,
- * no thread id a host gives the commands it runs), and no IDE or agent host marks
- * the environment. The last part is load-bearing: Copilot in VS Code, Kiro IDE and
- * Cursor run their agent's commands in real integrated terminals, so a terminal
- * alone says nothing about who typed it.
- *
- * It is the one test for "the person's own command", used wherever that decides
- * what a line says or whose act is recorded. An agent's tool call is never read
- * as this.
- */
-export function commandAtPersonsTerminal(env: NodeJS.ProcessEnv = process.env): boolean {
-  if (!atATerminal(env)) return false;
-  if (validSessionId(env.AIDLC_SESSION_OVERRIDE) !== null || validSessionId(env.CODEX_THREAD_ID) !== null) return false;
-  return agentHostMark(env) === null;
-}
-
-// Both ends of this command are a terminal. On its own this says nothing about
-// who typed it: an IDE runs its agent's commands in a terminal too.
-export function atATerminal(env: NodeJS.ProcessEnv = process.env): boolean {
-  return (process.stdin.isTTY === true && process.stdout.isTTY === true) || env.AIDLC_TEST_CONFIG_TTY === "1";
-}
-
-/**
- * The host to name when this command came from a terminal that host runs: the
- * person works in its chat rather than in a shell of their own, so a line can
- * tell them where to ask. Null when this is no terminal, or carries no mark.
- */
-export function agentTerminalHost(env: NodeJS.ProcessEnv = process.env): string | null {
-  return atATerminal(env) ? agentHostMark(env) : null;
-}
-
-/**
- * The host whose mark is on this environment, as the person knows it, or null for
- * none. A host marks the processes it starts; a person's own shell may still carry
- * a tool's settings (where it keeps its config), which say nothing about who is
- * typing.
- */
-export function agentHostMark(env: NodeJS.ProcessEnv = process.env): string | null {
-  const terminal = (env.TERM_PROGRAM ?? "").toLowerCase();
-  const named = AGENT_HOST_TERMINALS[terminal];
-  if (named !== undefined) return named;
-  for (const key of Object.keys(env)) {
-    if (/^(?:CODEX_HOME|COPILOT_HOME|OPENCODE_CONFIG_DIR|OPENCODE_CONFIG)$/i.test(key)) continue;
-    const prefix = Object.keys(AGENT_HOST_PREFIXES).find((candidate) =>
-      key.toUpperCase().startsWith(candidate));
-    if (prefix !== undefined) return AGENT_HOST_PREFIXES[prefix];
-  }
-  return null;
-}
-
-// The hosts that run their agent's commands in a terminal of their own, named the
-// way the person knows them, so a line can tell them where to ask.
-const AGENT_HOST_TERMINALS: Readonly<Record<string, string>> = Object.freeze({
-  vscode: "VS Code",
-  cursor: "Cursor",
-  kiro: "Kiro",
-});
-const AGENT_HOST_PREFIXES: Readonly<Record<string, string>> = Object.freeze({
-  CLAUDECODE: "Claude Code",
-  CLAUDE_CODE_: "Claude Code",
-  CODEX_: "Codex",
-  CURSOR_: "Cursor",
-  KIRO_: "Kiro",
-  OPENCODE: "opencode",
-  COPILOT_: "Copilot",
-  VSCODE_: "VS Code",
-});
 
 // A person typing AI-DLC commands at their own terminal in a project where no
 // chat has ever been recorded, which is when the terminal step below (naming the
@@ -40309,8 +40206,10 @@ export function fencesLoweredByPolicy(policy: GuardPolicy): readonly GuardFence[
 
 export function guardSwitchRefusal(
   // A check with no per-work key (a project switch such as the human presence
-  // check) is named by its own words.
-  wanted: GuardSwitch | { check: string },
+  // check) is named by its own words; `what`, when a setting is no check by
+  // name (the lead's sign-off), is what the person asked for, as the host line
+  // says it.
+  wanted: GuardSwitch | { check: string; what?: string },
   projectDir?: string,
 ): string {
   // The setter carries a lowering out on the message the person asked in
@@ -40329,7 +40228,7 @@ export function guardSwitchRefusal(
   const host = agentTerminalHost();
   if (host !== null) {
     const what = "check" in wanted
-      ? `turn the ${wanted.check} check off`
+      ? wanted.what ?? `turn the ${wanted.check} check off`
       : wanted.key === "guard-policy"
       ? `set Guard Policy ${wanted.value}`
       : wanted.key === "plan-approval"
@@ -41029,19 +40928,19 @@ export function sayOnceNoteLine(
  * hook prints to hand the agent context. Claude Code reads it only from hookSpecificOutput and drops a
  * top-level additionalContext without a word; every other harness's adapter,
  * including an older one still installed in a project, reads the top-level key
- * and rewraps it for its own host. So the line carries both, with the same text.
+ * and rewraps it for its own host.
  * `firstStepNote` goes only to an adapter that asked the human-turn hook for
- * it, to say its own way (opencode).
+ * it, to say its own way (opencode). `contextRest` too, from session-start (Kiro IDE).
  */
 export function hookContextLine(
   event: "SessionStart" | "UserPromptSubmit" | "PostToolUse",
   context: string,
-  firstStepNote?: string,
+  asked: { firstStepNote?: string; contextRest?: string } = {},
 ): string {
   return `${JSON.stringify({
     additionalContext: context,
     hookSpecificOutput: { hookEventName: event, additionalContext: context },
-    ...(firstStepNote === undefined ? {} : { firstStepNote }),
+    ...asked,
   })}\n`;
 }
 
