@@ -157,14 +157,18 @@ onStartPressed(): void {
 
 onEmergencyStopPressed(): void {
   // 非常停止は確認なし・ガードなし・送信中でも即座に送る（SAF-003）。
-  // 通信ハング時に「装置の非常停止ボタンを押してください」を確実に出すため短い timeout を付ける。
-  this.api.emergencyStop().pipe(
-    timeout(ESTOP_TIMEOUT_MS),
-    takeUntil(this.destroy$),
-  ).subscribe({ next: () => this.message$.next(MESSAGES.estopSent), error: () => this.message$.next(MESSAGES.estopFailed) });
+  // 要求は GUI から取り消さない: timeout・takeUntil は購読を外し、HttpClient は送信中の要求を中止してしまう。
+  // 応答が遅いときの「装置の非常停止ボタンを押してください」は、要求とは別のタイマーで出し、応答が来たら取り消す。
+  const slow = timer(ESTOP_WARN_AFTER_MS).subscribe(() => this.message$.next(MESSAGES.estopFailed));
+  this.api.emergencyStop().subscribe({
+    next: () => { slow.unsubscribe(); this.message$.next(MESSAGES.estopSent); },
+    error: () => { slow.unsubscribe(); this.message$.next(MESSAGES.estopFailed); },
+  });
 }
 ```
 
+- **非常停止の要求は中止しない**: `timeout`・`takeUntil`・`switchMap` などで購読を外すと、`HttpClient` は送信中の要求を中止する。
+  画面を離れても、応答が遅くても、送った要求はそのまま最後まで待つ（`ESTOP_WARN_AFTER_MS` は装置モデルの `timing.commandAck` から取る）。
 - **コマンドを自動で再送しない**（装置が受け付けたかどうか分からない状態で再送すると二重に動く）。失敗は文言で知らせ、人がもう一度押す。
 - 文言は装置モデルのエラー表と UI Bindings の Messages から一字一句写す（`MESSAGES` 定数 1 か所）。
 - テンプレートでは `[disabled]="!vm.canStart"`、`data-ui-id="start-button"`、`*ngIf="vm$ | async as vm"`。非常停止のボタンだけは `disabled` を付けない。

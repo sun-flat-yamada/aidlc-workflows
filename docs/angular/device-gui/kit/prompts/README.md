@@ -22,4 +22,4 @@ AI-DLC を動かしているホスト（Claude Code・Kiro・Codex・Cursor・Co
 
 - 入力（`docs/device-gui/` の要件・デザイン・OpenAPI・装置モデル・受け入れケース）は人が決めたもので、AI は変えない。食い違いは質問か Assumptions に書く。安全に関わるものは必ず質問。
 - Angular 12。新しい版の API（standalone・`inject()`・signals・`@if`・`input()`）は使わない。
-- 非常停止を無効にしない・確認を挟まない・コマンドを自動で再送しない。
+- 非常停止を無効にしない・確認を挟まない・送った非常停止の要求を中止しない・コマンドを自動で再送しない。
