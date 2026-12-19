@@ -373,7 +373,7 @@ describe("t342 Construction checkpoint routing", () => {
     // With Sensors on, as a person's run has them, the step lists the sensors module too.
     const directive = next(p, { ...process.env, AIDLC_DISABLE_SENSORS: "0" });
     expect(directive.construction_checkpoint?.unit, JSON.stringify(directive)).toBe("alpha");
-    expect(directive.protocol_modules).toEqual(["construction", "checkpoint", "learnings", "sensors"]);
+    expect(directive.protocol_modules).toEqual(["construction", "units", "checkpoint", "learnings", "sensors"]);
     for (const slug of stages) {
       const surfaced = surface(slug);
       expect(surfaced.status, `${slug}: ${surfaced.stderr}`).toBe(0);
@@ -464,7 +464,7 @@ describe("t342 Construction checkpoint routing", () => {
     cover(p, "alpha");
     const directive = next(p, { ...process.env, AIDLC_DISABLE_SENSORS: "0" });
     expect(directive.construction_checkpoint?.kind, JSON.stringify(directive)).toBe("skeleton");
-    expect(directive.protocol_modules).toEqual(["construction", "checkpoint", "learnings", "sensors"]);
+    expect(directive.protocol_modules).toEqual(["construction", "units", "checkpoint", "learnings", "sensors"]);
     for (const slug of stages) expect(surface(slug).status, slug).toBe(0);
     approve(p, "alpha", "skeleton");
     expect(surface("code-generation").status).toBe(0);
@@ -1194,6 +1194,30 @@ describe("t342 Construction checkpoint routing", () => {
     expect(changed.status, `${changed.stdout}${changed.stderr}`).toBe(0);
     expect(readFileSync(seededStateFile(p), "utf-8")).toContain("- **Construction Checkpoints**: disabled");
     expect(auditBlockField(policySetRows(p)[0].block, "Person Reply")).toBe("A");
+  }, NATIVE_FIXTURE_SETUP_TIMEOUT_MS);
+
+  // Its own step is for when the person asks, never for a reply not given yet, so it ends the refusal either way.
+  test("with no message named, a Construction setting's refusal names their message when one can stand and ends with the step for when they ask, never a step to wait for their reply", () => {
+    const p = fixture();
+    const refusal = (): string => {
+      const refused = policyCli(p, "state", ["set-construction-checkpoints", "disabled"]);
+      expect(refused.status, `${refused.stdout}${refused.stderr}`).not.toBe(0);
+      return String(JSON.parse(refused.stderr.trim().split("\n").at(-1) ?? "{}").error);
+    };
+    const unasked = "No message of the person's that asks to change Construction Checkpoints is named. Change it only " +
+      "when they ask for it, never to clear a refusal or on your own. When the person asks for this Construction change, run ";
+    const step = " set-construction-checkpoints, set-construction-execution, or set-construction-iteration with the value " +
+      "they asked for and --message <id>, the id of the message they asked in, then say its notice line to them. Do not " +
+      "ask them to confirm it, and never change it on your own.";
+    const none = refusal();
+    expect(none).toStartWith(unasked);
+    expect(none).toEndWith(step);
+    const id = policyHuman(p, "turn checkpoints off");
+    const named = refusal();
+    expect(named).toStartWith(`If their message ${id} (sent ${readMessage(p, id)?.at}) asked for it, run the same command ` +
+      `with --message <id>. Otherwise: ${unasked}`);
+    expect(named).toEndWith(step);
+    expect(named).not.toContain("The person has not answered yet");
   }, NATIVE_FIXTURE_SETUP_TIMEOUT_MS);
 
   test("the person's own request changes a Construction setting at once, with their words and one line", () => {
@@ -2431,6 +2455,46 @@ describe("t342 a unit-major recovery keeps every Unit's finished work", () => {
     expect(readFileSync(seededStateFile(p), "utf-8")).toBe(before);
   }, NATIVE_FIXTURE_SETUP_TIMEOUT_MS);
 
+  test("a jump preview names the current stage before it skips approved Unit checkpoints", () => {
+    const p = fixture({ current: "code-generation", scope: "classic", stance: "on" });
+    const checkpoints = [["alpha", "skeleton"], ["beta", "unit"]] as const;
+    for (const [unit, kind] of checkpoints) {
+      cover(p, unit);
+      approve(p, unit, kind);
+    }
+    const status = (unit: string, kind: string) => JSON.parse(tool(p, "bolt", [
+      "checkpoint", "--unit", unit, "--kind", kind, "--action", "status",
+    ]).stdout);
+    for (const [unit, kind] of checkpoints) expect(status(unit, kind).approved).toBe(true);
+    const preview = JSON.parse(tool(p, "jump", ["resolve", "--stage", "build-and-test"]).stdout);
+    expect(preview).not.toHaveProperty("notice");
+    for (const [unit, kind] of checkpoints) expect(status(unit, kind).approved).toBe(true);
+    const jump = JSON.parse(tool(p, "jump", [
+      "execute", "--target", "build-and-test", "--direction", "forward", "--scope", "classic",
+    ]).stdout);
+    expect(jump.stages_skipped).toEqual(["code-generation"]);
+    expect(jump.notice).toBe("Moved to Build and Test; skipped Code Generation. With Code Generation skipped, " +
+      "the Unit checkpoints already approved no longer count. You can go back to Code Generation any time.");
+    for (const [unit, kind] of checkpoints) expect(status(unit, kind).enabled).toBe(false);
+    expect(preview.affected_stages).toEqual(jump.stages_skipped);
+  }, NATIVE_FIXTURE_SETUP_TIMEOUT_MS);
+
+  test("a jump past Code Generation, with every Unit's code skipped, says nothing of approved checkpoints", () => {
+    const p = fixture({ current: "code-generation", scope: "classic" });
+    for (const unit of ["alpha", "beta"]) {
+      cover(p, unit, stages.slice(0, 4));
+      appendAuditEntry("UNIT_SKIPPED", {
+        Stage: "code-generation", Unit: unit, Reason: "Written by hand.",
+        "Run floor": latestMainWorkflowStageRunFloorForProject(p, "code-generation", true, unit),
+      }, p);
+    }
+    const jump = JSON.parse(tool(p, "jump", [
+      "execute", "--target", "build-and-test", "--direction", "forward", "--scope", "classic",
+    ]).stdout);
+    expect(jump.stages_skipped).toEqual(["code-generation"]);
+    expect(jump.notice ?? "").not.toContain("no longer count");
+  }, NATIVE_FIXTURE_SETUP_TIMEOUT_MS);
+
   test("a forward jump that drops no Unit's work, and a stage-major forward jump, still jump", () => {
     // Unit by unit, the jump's own line says what it skips for each Unit
     // (#3530), so there is nothing to say or run around it: the `next` makes
@@ -2455,6 +2519,18 @@ describe("t342 a unit-major recovery keeps every Unit's finished work", () => {
     expect(jump.stage).toBe("code-generation");
     expect(jumped(stageMajor)).toBe(1);
   }, NATIVE_FIXTURE_SETUP_TIMEOUT_MS);
+
+  test("a jump preview leaves open team stages out of the skipped list", () => {
+    const p = fixture();
+    const file = seededStateFile(p);
+    writeFileSync(file, setField(readFileSync(file, "utf-8"), "Unit Ownership", "team"));
+    const preview = JSON.parse(tool(p, "jump", ["resolve", "--stage", "build-and-test"]).stdout);
+    expect(preview.affected_stages).toEqual([]);
+    expect(preview).not.toHaveProperty("notice");
+    const jump = JSON.parse(tool(p, "jump", ["execute", "--target", "build-and-test", "--direction", "forward"]).stdout);
+    expect(jump.stages_skipped).toEqual(preview.affected_stages);
+    expect(jump.notice ?? "").not.toContain("no longer count");
+  });
 
   test("unit start records the Unit's stage and a new chat names it", () => {
     const p = betaBuilding();
@@ -2951,14 +3027,14 @@ describe("t342 a unit-major recovery keeps every Unit's finished work", () => {
     expect(beat.construction_checkpoint?.unit, JSON.stringify(beat)).toBe("alpha");
     expect(beat.construction_checkpoint?.rereview?.command).toContain(recheck.join(" "));
     expect(beat.reviewer).toBe(REVIEWER);
-    expect(beat.protocol_modules).toEqual(["reviewer", "reviewer-unit", "reviewer-repair", "construction", "checkpoint", "sensors"]);
+    expect(beat.protocol_modules).toEqual(["reviewer", "reviewer-unit", "reviewer-repair", "construction", "units", "checkpoint", "sensors"]);
 
     const asked = next(p, { ...process.env, AIDLC_DISABLE_SENSORS: "0" });
     expect(asked.construction_checkpoint).toMatchObject({
       unit: "alpha", ready: true, rechecked: { verdict: "READY", approved_before: true },
     });
     expect(asked.construction_checkpoint?.rereview).toBeUndefined();
-    expect(asked.protocol_modules).toEqual(["construction", "checkpoint", "sensors"]);
+    expect(asked.protocol_modules).toEqual(["construction", "units", "checkpoint", "sensors"]);
     approve(p, "alpha");
     expect(readAuditShardEvents(p).filter((row) => row.event === "GATE_REJECTED")).toEqual([]);
     expect(jumped(p)).toBe(0);
@@ -2972,7 +3048,7 @@ describe("t342 a unit-major recovery keeps every Unit's finished work", () => {
   // --stage` that names the Unit lets only that Unit's reopen through.
   const COPILOT = SHAPES.find((shape) => shape.name === "copilot")!;
   // The Copilot tree's own `next`, with the copy launch's two Bun options.
-  const COPILOT_ORCHESTRATE = withCopyLaunchOptions("bun .aidlc/tools/aidlc-orchestrate.ts");
+  const COPILOT_ORCHESTRATE = withCopyLaunchOptions("bun .aidlc/tools/aidlc-orchestrate.ts", "copilot");
   function copilotNext(p: string, args: string): Step {
     let step = copilotStep(p, args);
     for (let i = 0; i < 4 && step.kind === "load-steering"; i++) {
@@ -2988,7 +3064,7 @@ describe("t342 a unit-major recovery keeps every Unit's finished work", () => {
     expect(said.code, said.stderr).toBe(0);
   }
   const printedReopen = (step: Step) =>
-    /Run `(bun (?:--config=\S+ --no-env-file )?\.aidlc\/tools\/aidlc-jump\.ts reopen [^`]+)`/.exec(String(step.message ?? ""))?.[1];
+    /Run `(bun (?:"?--config=\S+ --no-env-file )?\.aidlc\/tools\/aidlc-jump\.ts reopen [^`]+)`/.exec(String(step.message ?? ""))?.[1];
 
   for (const policy of ["strict", "off"]) {
     test(`Copilot, Guard Policy ${policy}: the person's redo of a built Unit runs the reopen next --stage prints`, () => {
@@ -3094,7 +3170,7 @@ describe("t342 a unit-major recovery keeps every Unit's finished work", () => {
   // built Unit's step is redone as their redo. Only the reopen the print named
   // runs that way.
   const redoReopen = (step: Step) =>
-    /`(bun (?:--config=\S+ --no-env-file )?\.aidlc\/tools\/aidlc-jump\.ts reopen [^`]+)`/.exec(String(step.message ?? ""))?.[1];
+    /`(bun (?:"?--config=\S+ --no-env-file )?\.aidlc\/tools\/aidlc-jump\.ts reopen [^`]+)`/.exec(String(step.message ?? ""))?.[1];
   function betaBuildingUnder(policy: string): string {
     const p = betaBuilding();
     writeFileSync(seededStateFile(p), readFileSync(seededStateFile(p), "utf-8")
@@ -4576,5 +4652,79 @@ describe("t342 status names the Unit's step and a typed switch says where the wo
     expect(parkedLine(p)).toBe(
       "Paused at the Unit checkpoint for beta with everything saved. Pick it back up any time here, or with /aidlc --resume in a new chat.",
     );
+  }, NATIVE_FIXTURE_SETUP_TIMEOUT_MS);
+});
+
+describe("t342 after the walking skeleton's approval, a later Unit's verdict names its step", () => {
+  // Stage by stage with the Units built in parallel, the skeleton's first Unit
+  // is walked alone and records serial receipts, so the stage's later Units are
+  // walked one by one after its approval: each verdict names the step after it,
+  // as one Unit at a time does. A stage whose Units settle in a wave names none.
+  const NO_FURTHER_PASS = /^No further review pass follows: run `[^`]*orchestrate next` and follow the step it returns/;
+
+  function logTool(p: string, args: string[]) {
+    const result = spawnSync(process.execPath, [join(AIDLC_SRC, "tools/aidlc-log.ts"), ...args, "--project-dir", p], {
+      timeout: remainingOperationTimeoutMs(NATIVE_STARTUP_TIMEOUT_MS), encoding: "utf-8", env: process.env,
+    });
+    return { status: result.status, out: `${result.stdout}${result.stderr}`, last: result.stdout.trim().split(/\r?\n/).at(-1) ?? "" };
+  }
+
+  // One READY review of the Unit's stage through the logger; what the verdict printed.
+  function reviewed(p: string, slug: string, unit: string): Record<string, unknown> {
+    const reviewer = findStageBySlug(slug)!.reviewer!;
+    const args = ["review", "--stage", slug, "--reviewer", reviewer, "--unit", unit, "--iteration", "1"];
+    const requested = logTool(p, args);
+    expect(requested.status, requested.out).toBe(0);
+    const { reviewFile } = JSON.parse(requested.last) as { reviewFile: string };
+    mkdirSync(dirname(join(p, reviewFile)), { recursive: true });
+    writeFileSync(join(p, reviewFile), `**Verdict:** READY\n**Reviewer:** ${reviewer}\n**Iteration:** 1\n\n### Findings\n\nNo blocking findings.\n`);
+    const recorded = logTool(p, [...args, "--verdict", "READY"]);
+    expect(recorded.status, recorded.out).toBe(0);
+    return JSON.parse(recorded.last) as Record<string, unknown>;
+  }
+
+  // The skeleton's first Unit built through every stage and reviewed, with the
+  // receipts its walk records: serial ones, or a wave's.
+  function skeletonBuilt(p: string, receipts: "serial" | "wave") {
+    for (const slug of stages) {
+      cover(p, "alpha", [slug], false);
+      reviewed(p, slug, "alpha");
+      if (receipts === "wave") {
+        cover(p, "alpha", [slug]);
+        continue;
+      }
+      const floor = latestMainWorkflowStageRunFloorForProject(p, slug, true, "alpha");
+      appendAuditEntry("UNIT_STARTED", { Stage: slug, Unit: "alpha", "Run floor": floor }, p);
+      appendAuditEntry("UNIT_COMPLETED", { Stage: slug, Unit: "alpha", "Run floor": floor }, p);
+    }
+  }
+
+  function approvedSkeleton(receipts: "serial" | "wave") {
+    const p = fixture({ stance: "on", iteration: "stage-major", execution: "swarm", scope: "classic" });
+    writeFileSync(seededStateFile(p), readFileSync(seededStateFile(p), "utf-8")
+      .replace("- **Review Override**: none", "- **Review Override**: advisory"));
+    skeletonBuilt(p, receipts);
+    expect(next(p).construction_checkpoint?.kind).toBe("skeleton");
+    approve(p, "alpha", "skeleton");
+    return p;
+  }
+
+  test("a later Unit walked one by one: the step after its last verdict names next", () => {
+    const p = approvedSkeleton("serial");
+    const following = next(p) as ReturnType<typeof next> & { wave?: unknown };
+    expect(following).toMatchObject({ kind: "run-stage", stage: "functional-design", unit: "beta" });
+    expect(following.wave).toBeUndefined();
+    cover(p, "beta", ["functional-design"], false);
+    expect(String(reviewed(p, "functional-design", "beta").agent_note)).toMatch(NO_FURTHER_PASS);
+  }, NATIVE_FIXTURE_SETUP_TIMEOUT_MS);
+
+  test("a later Unit in a wave: the verdict names no serial step", () => {
+    const p = approvedSkeleton("wave");
+    // The wave's own step: its batch, or beta's questions asked before a builder takes it.
+    const following = next(p) as ReturnType<typeof next> & { wave?: unknown; questions_only?: boolean };
+    expect(following).toMatchObject({ stage: "functional-design", unit: "beta" });
+    expect(following.wave !== undefined || following.questions_only === true, JSON.stringify(following)).toBe(true);
+    cover(p, "beta", ["functional-design"], false);
+    expect(reviewed(p, "functional-design", "beta").agent_note).toBeUndefined();
   }, NATIVE_FIXTURE_SETUP_TIMEOUT_MS);
 });
