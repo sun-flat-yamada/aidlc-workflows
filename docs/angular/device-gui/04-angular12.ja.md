@@ -16,7 +16,7 @@ AI が Angular 12 のプロジェクトに、新しい版の書き方（standalo
 | 依存の注入 | コンストラクタ注入 | `inject()`（14〜） |
 | 状態 | コンポーネントのフィールド、`BehaviorSubject`、`async` パイプ | `signal`・`computed`・`effect`（16〜17） |
 | 制御フロー | `*ngIf`・`*ngFor`（`trackBy` 付き）・`ng-container` | `@if`・`@for`・`@switch`（17〜） |
-| 入出力 | `@Input()`・`@Output()` + `EventEmitter` | `input()`・`output()`・`model()`（17.3〜） |
+| 入出力 | `@Input()`・`@Output()` + `EventEmitter` | `input()`・`output()`・`model()`（17.3〜。安定版は 19〜） |
 | 遅延読み込み | `loadChildren: () => import('./dashboard/dashboard.module').then(m => m.DashboardModule)` | `loadComponent`（15〜） |
 | HTTP の提供 | `HttpClientModule`（既存の `AppModule` にあるはず）、テストは `HttpClientTestingModule` | `provideHttpClient()`（15〜） |
 | フォーム | `ReactiveFormsModule` の `FormGroup` / `FormControl`（型なし。`Validators.min/max/pattern`） | 型付きフォーム（14〜） |
