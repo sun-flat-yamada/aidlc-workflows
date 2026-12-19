@@ -82,7 +82,7 @@ export function isPluginEntry(entry: { command?: unknown; args?: unknown } | nul
   return same(serverEntry("linux")) || same(serverEntry("win32")) || isBridgeEntry(entry);
 }
 
-export type ConfigKind = "json-mcpServers" | "json-servers" | "opencode-json" | "codex-toml";
+export type ConfigKind = "json-mcpServers" | "opencode-json" | "codex-toml";
 
 export interface ConfigTarget {
   kind: ConfigKind;
@@ -91,8 +91,11 @@ export interface ConfigTarget {
 }
 
 // The project-level MCP file each harness reads. Harnesses not listed get the
-// entry printed for the person to add where their host reads it.
-export function configTarget(harnessDir: string): ConfigTarget | null {
+// entry printed for the person to add where their host reads it. Copilot and
+// opencode share the `.aidlc` directory, so the harness name tells them apart;
+// without a name `.aidlc` is opencode, as core's runtimeHarnessName() decides.
+// Copilot CLI reads a project's `.mcp.json`, not VS Code's `.vscode/mcp.json`.
+export function configTarget(harnessDir: string, harnessName?: string): ConfigTarget | null {
   switch (harnessDir) {
     case ".claude":
       return { kind: "json-mcpServers", path: ".mcp.json" };
@@ -102,12 +105,24 @@ export function configTarget(harnessDir: string): ConfigTarget | null {
       return { kind: "json-mcpServers", path: join(".cursor", "mcp.json") };
     case ".codex":
       return { kind: "codex-toml", path: join(".codex", "config.toml") };
-    case ".github":
-      return { kind: "json-servers", path: join(".vscode", "mcp.json") };
-    case ".opencode":
-      return { kind: "opencode-json", path: "opencode.json" };
+    case ".aidlc":
+      return harnessName?.trim() === "copilot" ? { kind: "json-mcpServers", path: ".mcp.json" } : { kind: "opencode-json", path: "opencode.json" };
     default:
       return null;
+  }
+}
+
+// The harness's name: the one the engine pinned, else the `name` the installed
+// harness records in tools/data/harness.json (the field core reads to tell
+// Copilot from opencode).
+export function harnessNameOf(projectDir: string, harnessDir: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const pinned = env.AIDLC_HARNESS_NAME?.trim();
+  if (pinned) return pinned;
+  try {
+    const name = JSON.parse(readFileSync(join(projectDir, harnessDir, "tools", "data", "harness.json"), "utf-8"))?.name;
+    return typeof name === "string" && name.trim() ? name.trim() : undefined;
+  } catch {
+    return undefined;
   }
 }
 
@@ -178,11 +193,6 @@ export function currentEntry(projectDir: string, target: ConfigTarget): { presen
   }
   try {
     const parsed = JSON.parse(text);
-    if (target.kind === "json-servers") {
-      const current = parsed?.servers?.[SERVER_NAME];
-      if (current === undefined) return { present: false, entry: null };
-      return { present: true, entry: { command: current.command, args: current.args } };
-    }
     if (target.kind === "opencode-json") {
       const current = parsed?.mcp?.[SERVER_NAME];
       if (current === undefined) return { present: false, entry: null };

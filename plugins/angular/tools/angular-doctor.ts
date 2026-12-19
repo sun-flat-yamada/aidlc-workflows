@@ -7,6 +7,7 @@ import {
   configTarget,
   configuredState,
   currentEntry,
+  harnessNameOf,
   isAngularWorkspace,
   isBridgeEntry,
   localCliVersion,
@@ -35,7 +36,7 @@ const checks: Check[] = [
   installed("tools/aidlc-sensor-angular-ui-bindings.ts"),
 ];
 
-const target = configTarget(harnessDir);
+const target = configTarget(harnessDir, harnessNameOf(projectDir, harnessDir));
 if (isAngularWorkspace(projectDir) && target) {
   checks.push({
     pass: configuredState(projectDir, target, serverEntry()) !== "absent",

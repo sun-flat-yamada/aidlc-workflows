@@ -144,20 +144,23 @@ AIDLC_PLUGIN_ROOT="<project>/.kiro/aidlc-plugins/codebase-atlas" \
 
 ### Cursor / opencode / GitHub Copilot CLI
 
-各ハーネス向けの投影（`cursor/`・`opencode/`・`copilot/`）が `dist/plugins/<name>/<harness>/` に生成されます。ハーネスごとの配置先ディレクトリ（Cursor: `.cursor`、opencode: `.opencode`、Copilot: `.github`）へコピーしたうえで、`aidlc engine plugin sync` で合成します（詳細は [Authoring a Plugin](../harness-engineering/10-authoring-a-plugin.md) を参照）。
+`dist/plugins/<name>/<harness>/`（`cursor/`・`opencode/`・`copilot/`）は、そのままホストのプラグインです
+（`.cursor-plugin/plugin.json`・`.opencode-plugin/plugin.json`・`.plugin/plugin.json` を持ちます）。`.cursor/` や `.github/` のような
+ハーネスディレクトリは入っていないので、フォルダをプロジェクトへコピーする方法では入りません。
+
+1. **Cursor・GitHub Copilot CLI**: `dist/plugins/` に、それぞれのホスト用の `aidlc-plugins` カタログ
+   （`dist/plugins/.cursor-plugin/marketplace.json`・`dist/plugins/.plugin/marketplace.json`）があります。ホストのプラグイン機能で
+   `<aidlc-fork>/dist/plugins` をカタログとして追加し、`aidlc-angular` と `aidlc-codebase-atlas` を入れます。
+2. **opencode**: カタログはありません（opencode のプラグインは npm のモジュールとして入れる仕組みのため）。
+   `<aidlc-fork>/dist/plugins/<name>/opencode` を、そのままプラグインのフォルダとして使います。
+3. これらのホストは、入っているプラグインを AI-DLC に知らせません。プラグインごとに、そのフォルダを
+   `--plugin-root` に渡して合成します（プラグインを入れ直したとき・`bun scripts/package.ts` で作り直したときも同じ）。
 
 ```bash
-# 例: Cursor（opencode は opencode/.opencode、Copilot は copilot/.github に読み替え）
-cp -r <aidlc-fork>/dist/plugins/angular/cursor/.cursor <project>/
-cp -r <aidlc-fork>/dist/plugins/codebase-atlas/cursor/.cursor <project>/
-
-AIDLC_PLUGIN_ROOT="<project>/.cursor/aidlc-plugins/angular" \
-  AIDLC_PROJECT_DIR="<project>" AIDLC_HARNESS_DIR=.cursor \
-  aidlc engine plugin sync
-
-AIDLC_PLUGIN_ROOT="<project>/.cursor/aidlc-plugins/codebase-atlas" \
-  AIDLC_PROJECT_DIR="<project>" AIDLC_HARNESS_DIR=.cursor \
-  aidlc engine plugin sync
+# opencode の例（Cursor・Copilot CLI は、ホストがプラグインを入れたフォルダを渡す）
+cd <project>
+aidlc engine plugin sync --plugin-root <aidlc-fork>/dist/plugins/angular/opencode
+aidlc engine plugin sync --plugin-root <aidlc-fork>/dist/plugins/codebase-atlas/opencode
 ```
 
 ### プロジェクト側での有効化確認（全ハーネス共通）
@@ -196,8 +199,8 @@ aidlc angular-mcp
 | Kiro (`.kiro`) | `.kiro/settings/mcp.json` |
 | Cursor (`.cursor`) | `.cursor/mcp.json` |
 | Codex CLI (`.codex`) | `.codex/config.toml` |
-| GitHub Copilot / VS Code (`.github`) | `.vscode/mcp.json`（`servers` キー） |
-| opencode (`.opencode`) | `opencode.json`（`mcp` キー） |
+| GitHub Copilot CLI（`.aidlc`。ハーネス名 `copilot`） | `.mcp.json`（Copilot CLI がプロジェクトで読むファイル。VS Code の `.vscode/mcp.json` は読まない） |
+| opencode（`.aidlc`。ハーネス名 `opencode`） | `opencode.json`（`mcp` キー） |
 | その他 | 自動書き込みなし。`aidlc angular-mcp --print` で出力される JSON をホスト設定へ手動追加 |
 
 設定を戻したい場合は以下を実行します。

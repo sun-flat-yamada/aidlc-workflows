@@ -38,7 +38,7 @@ aidlc angular-mcp --bridge [--node <node の実行ファイル>] [--cli <x.y.z>]
                              # CLI が 20.2 未満のプロジェクト向け。版を固定した新しい CLI をブリッジとして登録する
 ```
 
-- 対象ハーネス: `.claude` → `.mcp.json` / `.kiro` → `.kiro/settings/mcp.json` / `.cursor` → `.cursor/mcp.json` / `.codex` → `.codex/config.toml` / `.github` (Copilot / VS Code) → `.vscode/mcp.json` / `.opencode` → `opencode.json`
+- 対象ハーネス: `.claude` → `.mcp.json` / `.kiro` → `.kiro/settings/mcp.json` / `.cursor` → `.cursor/mcp.json` / `.codex` → `.codex/config.toml` / `.aidlc` は Copilot CLI と opencode が共有するので、ハーネス名で分ける（`copilot` → `.mcp.json`、`opencode` → `opencode.json`）
 - 前提: プロジェクトに `angular.json`（または `nx.json`）と `@angular/cli >= 20.2` が入っていること（20.2 未満は `--bridge`）
 - このコマンドが書いた設定（ローカル・ブリッジ）は自分のものとして扱い、方式の切り替え（例: Angular を上げた後に `--bridge` なしで再実行）と `--remove` ができる
 - 方式の選び方・Node.js の指定・使い方: [05. Angular CLI MCP サーバーをローカルで使う](05-angular-mcp.ja.md)
