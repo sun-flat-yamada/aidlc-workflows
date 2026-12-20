@@ -24,6 +24,7 @@ import {
   codexTable,
   configTarget,
   configuredState,
+  harnessNameOf,
   isAngularWorkspace,
   isExactVersion,
   localCliVersion,
@@ -39,7 +40,6 @@ function say(line: string): void {
 }
 
 function snippet(entry: ServerEntry, kind?: ConfigTarget["kind"]): string {
-  if (kind === "json-servers") return JSON.stringify({ servers: { [SERVER_NAME]: { type: "stdio", ...entry } } }, null, 2);
   if (kind === "opencode-json") return JSON.stringify({ mcp: { [SERVER_NAME]: { type: "local", command: [entry.command, ...entry.args] } } }, null, 2);
   return JSON.stringify({ mcpServers: { [SERVER_NAME]: entry } }, null, 2);
 }
@@ -61,9 +61,7 @@ function writeEntry(projectDir: string, target: ConfigTarget, entry: ServerEntry
     return;
   }
   const config = existsSync(file) ? JSON.parse(readFileSync(file, "utf-8")) : {};
-  if (target.kind === "json-servers") {
-    config.servers = { ...(config.servers ?? {}), [SERVER_NAME]: { type: "stdio", ...entry } };
-  } else if (target.kind === "opencode-json") {
+  if (target.kind === "opencode-json") {
     config.mcp = { ...(config.mcp ?? {}), [SERVER_NAME]: { type: "local", command: [entry.command, ...entry.args] } };
   } else {
     config.mcpServers = { ...(config.mcpServers ?? {}), [SERVER_NAME]: entry };
@@ -80,8 +78,7 @@ function removeEntry(projectDir: string, target: ConfigTarget): void {
     return;
   }
   const config = JSON.parse(readFileSync(file, "utf-8"));
-  if (target.kind === "json-servers" && config.servers) delete config.servers[SERVER_NAME];
-  else if (target.kind === "opencode-json" && config.mcp) delete config.mcp[SERVER_NAME];
+  if (target.kind === "opencode-json" && config.mcp) delete config.mcp[SERVER_NAME];
   else if (config.mcpServers) delete config.mcpServers[SERVER_NAME];
   writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`);
 }
@@ -118,7 +115,7 @@ export function main(argv: string[]): number {
   }
 
   const entry = bridge ? bridgeEntry(harnessDir, cli ?? BRIDGE_CLI, node) : serverEntry();
-  const target = configTarget(harnessDir);
+  const target = configTarget(harnessDir, harnessNameOf(projectDir, harnessDir));
 
   if (print || !target) {
     if (!target) say(`This command does not edit MCP settings for ${harnessDir}. Add this server where your host reads project MCP servers:`);

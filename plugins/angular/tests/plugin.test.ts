@@ -19,7 +19,7 @@ import { fileURLToPath } from "node:url";
 import { validatePluginContent, walkMarkdownFiles } from "../../../tests/harness/plugin-kit.ts";
 import { evaluate } from "../tools/aidlc-sensor-angular-acceptance-gate.ts";
 import { scanProject } from "../tools/aidlc-sensor-angular-test-integrity.ts";
-import { bridgeEntry, bridgeNodeFits, codexTable, configTarget, currentEntry, isPluginEntry, serverEntry, supportsMcp } from "../tools/angular-mcp-config.ts";
+import { bridgeEntry, bridgeNodeFits, codexTable, configTarget, currentEntry, harnessNameOf, isPluginEntry, serverEntry, supportsMcp } from "../tools/angular-mcp-config.ts";
 import { bridgeEnv, localCliEntry, npxScript } from "../tools/angular-mcp-bridge.ts";
 import { inspect, minVersion, pinFits, recommendNode, satisfies } from "../tools/angular-env-lib.ts";
 import { deflateRawSync } from "node:zlib";
@@ -512,11 +512,11 @@ describe("aidlc angular-mcp adds the local Angular CLI MCP server", () => {
   const doctor = join(PLUGIN_ROOT, "tools", "angular-doctor.ts");
   let project = "";
 
-  const run = (script: string, args: string[], harness = ".claude") =>
+  const run = (script: string, args: string[], harness = ".claude", name = "") =>
     spawnSync(process.execPath, [script, ...args], {
       timeout: remainingOperationTimeoutMs(NATIVE_STARTUP_TIMEOUT_MS),
       encoding: "utf-8",
-      env: { ...process.env, AIDLC_PROJECT_DIR: project, AIDLC_HARNESS_DIR: harness },
+      env: { ...process.env, AIDLC_PROJECT_DIR: project, AIDLC_HARNESS_DIR: harness, AIDLC_HARNESS_NAME: name },
     });
 
   beforeAll(() => {
@@ -596,9 +596,26 @@ describe("aidlc angular-mcp adds the local Angular CLI MCP server", () => {
     expect(run(tool, [], ".kiro").status).toBe(0);
     expect(existsSync(join(project, ".kiro", "settings", "mcp.json"))).toBe(true);
 
-    const other = run(tool, [], ".aidlc");
+    const other = run(tool, [], ".other-host");
     expect(other.status).toBe(0);
     expect(other.stdout).toContain('"angular-cli"');
+    expect(other.stdout).toContain("does not edit MCP settings");
+  });
+
+  test("on the shared .aidlc directory, writes Copilot CLI's .mcp.json or opencode's opencode.json by the harness name", () => {
+    expect(run(tool, [], ".aidlc", "copilot").status).toBe(0);
+    expect(JSON.parse(readFileSync(join(project, ".mcp.json"), "utf-8")).mcpServers["angular-cli"]).toEqual(serverEntry());
+    expect(existsSync(join(project, "opencode.json"))).toBe(false);
+    expect(run(tool, ["--remove"], ".aidlc", "copilot").status).toBe(0);
+
+    mkdirSync(join(project, ".aidlc", "tools", "data"), { recursive: true });
+    writeFileSync(join(project, ".aidlc", "tools", "data", "harness.json"), JSON.stringify({ name: "opencode", harnessDir: ".aidlc" }));
+    expect(run(tool, [], ".aidlc").status).toBe(0);
+    const opencode = JSON.parse(readFileSync(join(project, "opencode.json"), "utf-8"));
+    expect(opencode.mcp["angular-cli"]).toEqual({ type: "local", command: [serverEntry().command, ...serverEntry().args] });
+    expect(run(tool, [], ".aidlc").stdout).toContain("already runs");
+    expect(run(tool, ["--remove"], ".aidlc").status).toBe(0);
+    expect(JSON.parse(readFileSync(join(project, "opencode.json"), "utf-8")).mcp["angular-cli"]).toBeUndefined();
   });
 });
 
@@ -2191,19 +2208,26 @@ timing:
     const parsed = codexTable(crlf);
     expect(parsed?.entry).toEqual({ command: "npx", args: ["--no-install", "ng", "mcp", "--read-only", "--local-only"] });
 
-    const ghTarget = configTarget(".github");
-    const ocTarget = configTarget(".opencode");
-    expect(ghTarget).toEqual({ kind: "json-servers", path: join(".vscode", "mcp.json") });
+    // Copilot and opencode share `.aidlc`; the harness name tells them apart, and
+    // Copilot CLI reads the project's .mcp.json (VS Code's .vscode/mcp.json is not read).
+    expect(configTarget(".github")).toBeNull();
+    expect(configTarget(".opencode")).toBeNull();
+    const ghTarget = configTarget(".aidlc", "copilot");
+    const ocTarget = configTarget(".aidlc", "opencode");
+    expect(ghTarget).toEqual({ kind: "json-mcpServers", path: ".mcp.json" });
     expect(ocTarget).toEqual({ kind: "opencode-json", path: "opencode.json" });
+    expect(configTarget(".aidlc")).toEqual(ocTarget);
     if (!ghTarget || !ocTarget) throw new Error("expected targets");
 
     const tmp = mkdtempSync(join(tmpdir(), "aidlc-mcp-schemas-"));
     try {
-      mkdirSync(join(tmp, ".vscode"), { recursive: true });
-      writeFileSync(
-        join(tmp, ".vscode", "mcp.json"),
-        JSON.stringify({ servers: { "angular-cli": { type: "stdio", command: "npx", args: ["--no-install", "ng", "mcp", "--read-only", "--local-only"] } } }),
-      );
+      mkdirSync(join(tmp, ".aidlc", "tools", "data"), { recursive: true });
+      writeFileSync(join(tmp, ".aidlc", "tools", "data", "harness.json"), JSON.stringify({ name: "copilot", harnessDir: ".aidlc" }));
+      expect(harnessNameOf(tmp, ".aidlc", {})).toBe("copilot");
+      expect(harnessNameOf(tmp, ".aidlc", { AIDLC_HARNESS_NAME: "opencode" })).toBe("opencode");
+      expect(harnessNameOf(tmp, ".claude", {})).toBeUndefined();
+
+      writeFileSync(join(tmp, ".mcp.json"), JSON.stringify({ mcpServers: { "angular-cli": { command: "npx", args: ["--no-install", "ng", "mcp", "--read-only", "--local-only"] } } }));
       const copilot = currentEntry(tmp, ghTarget);
       expect(copilot.present).toBe(true);
       expect(copilot.entry?.command).toBe("npx");
