@@ -308,8 +308,7 @@ export function engineDirFor(recordRoot: string): string {
 
 // The env marker that identifies the Stop hook's OWN read-only `next` probe.
 // Set by aidlc-continue-workflow.ts on its spawn; read by aidlc-orchestrate.ts
-// to suppress the engine touch. Without this the carve-out can never fire (see
-// above).
+// to suppress the engine touch, so a probe moves no mark a later turn end reads.
 export const STOP_HOOK_PROBE_ENV = "AIDLC_STOP_HOOK_PROBE";
 
 // The env marker that identifies the route check (readEngineUnitDirective in
@@ -323,6 +322,12 @@ export const ROUTE_CHECK_ENV = "AIDLC_ROUTE_CHECK";
 // it to the chat only when it fits the hook's reply, so a line on it is not
 // yet heard.
 export const HOOK_PRE_DISPATCH_ENV = "AIDLC_HOOK_PRE_DISPATCH";
+
+// The env marker on a jump `next` runs and whose landing step it hands itself
+// (the move back to a stage the work owes): the jump prints its line for that
+// step instead of keeping it for the chat, so a step the agent leaves (a skip
+// asked for with the yes) takes the line with it.
+export const JUMP_LINE_TO_CALLER_ENV = "AIDLC_JUMP_LINE_TO_CALLER";
 
 // --- Engine observer mode -----------------------------------------------------
 //

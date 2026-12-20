@@ -8,7 +8,7 @@
 // this module (a load-time cycle): callers import it directly, and the audit
 // writer reaches the ledger by a lazy require.
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, unlinkSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import {
   auditBlockField,
@@ -26,7 +26,7 @@ import { visibleMarkdownLines } from "./aidlc-markdown.ts";
 import { mintQuestionId } from "./aidlc-question-store.ts";
 
 export const QUESTION_ID_FIELD = "Question Id";
-// Beside the older `Question Kind` (three values readers test), never instead of it.
+// Beside the older `Question Kind` (four values readers test), never instead of it.
 export const QUESTION_TYPE_FIELD = "Question Type";
 export const QUESTION_CHAT_FIELD = "Question Chat";
 export const QUESTION_SHOWS_FIELD = "Question Shows";
@@ -43,7 +43,7 @@ export const QUESTION_SHOWN = "QUESTION_SHOWN";
 // Question Types are the words the record already uses: `gate`; a `log
 // decision` checkpoint's own name (summary-confirmation, plan-approval,
 // verification-command, construction-policy) or its Question Kind (answer-mode,
-// learnings-note, assumption-confirmation), else `stage-question`;
+// learnings-note, assumption-confirmation, artifact-reuse), else `stage-question`;
 // `unit-checkpoint` and `swarm-batch`; an engine ask's ask type (plan-approval
 // for the code plan question); `system-install` for a go-ahead the install guard
 // has the agent ask for.
@@ -58,12 +58,13 @@ export const ENGINE_ASK_TYPES: ReadonlySet<string> = new Set([
   "legacy-plan-approval-recovery", "team-handover",
   "repos-manifest", "unit-take", "unit-push", "unit-amend", "unit-signoff",
   "unit-turned-down", "unit-propose", "unit-move-onto", "unit-main-moved", "unit-to-fork", "unit-clone", "lead-plan-change",
+  "intent-delete",
 ]);
 
 // The questions a stage asks of its own (logged by the agent); they stay listed
 // until their stage's gate is approved, since one reply may answer part of a batch.
 const STAGE_OWN_TYPES: ReadonlySet<string> = new Set([
-  "stage-question", "answer-mode", "learnings-note", "assumption-confirmation", "summary-confirmation",
+  "stage-question", "answer-mode", "learnings-note", "assumption-confirmation", "artifact-reuse", "summary-confirmation",
 ]);
 
 // The rows that ask a question (the ledger lists it) and the one that shows it again.
@@ -417,6 +418,18 @@ function ledgerPath(projectDir: string, auditPath: string): string {
 // question was asked or shown again from, from the project: its own file, no lock.
 function questionsFilePath(projectDir: string, auditPath = auditFilePath(projectDir)): string {
   return recordFile(projectDir, auditPath, "stage-questions");
+}
+
+// The two question files kept for one record, which only that record reads. A
+// deleted record's go with it, so new work given its folder name starts clean.
+export function forgetRecordQuestions(projectDir: string, auditPath: string): void {
+  for (const path of [ledgerPath(projectDir, auditPath), questionsFilePath(projectDir, auditPath)]) {
+    try {
+      unlinkSync(path);
+    } catch {
+      // Not there: nothing kept for it.
+    }
+  }
 }
 
 function writeQuestionsFile(projectDir: string, path: string, file: string): void {

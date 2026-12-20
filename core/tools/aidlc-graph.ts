@@ -150,6 +150,7 @@ import {
   type StageFrontmatter,
   validateStageFrontmatter,
 } from "./aidlc-stage-schema.ts";
+import { requestTypedProjectType } from "./aidlc-question-store.ts";
 
 // --- Types ---
 
@@ -283,8 +284,10 @@ export interface ScopeValidation {
   // human sees leads with numbers the validator computed, not an LLM recount.
   // A passing --custom run adds skipped_inputs when the plan drops a stage from
   // its base or leaves a kept stage without what it uses: the offer says it
-  // once, in one line.
-  summary?: ScopeCostSummary & { skipped_inputs?: SkippedInput[] };
+  // once, in one line. A passing --matched or --custom run adds depth, the
+  // depth the plan's work is created at unless the person named one
+  // (composedPlanDepth), which the offer's plan line names.
+  summary?: ScopeCostSummary & { skipped_inputs?: SkippedInput[]; depth?: CreationDepth };
   // Graph/plugin-authored stock scopes ranked by grid distance from the
   // validated proposal; composer-authored entries are excluded. A front/report
   // matched-vs-custom verdict routes on nearest_stock[0].diff (match when <= 2
@@ -3898,7 +3901,7 @@ export function computeArs(
 // `validate-grid` keeps the plan its last routed run passed, the one the gate
 // shows, with the project type that run was given. Creation of that plan takes
 // its stage changes, and its type when the composer planned for another type
-// than that scan's (the person's word, never a scan the folder has outgrown),
+// than that scan's (the plan's type, never a scan the folder has outgrown),
 // writes the scores on WORKFLOW_STARTED, then removes the record. The plan
 // also keeps the depth, settings and Guard Policy the gate showed beside its
 // stages, so the creation that approves it runs at them. The plan the gate
@@ -3937,6 +3940,17 @@ export interface KeptComposerPlan {
 const KEPT_EARLIER_MAX = 8;
 type CreationDepth = NonNullable<ScopeValidation["creation_depth"]>;
 const CREATION_DEPTHS: readonly CreationDepth[] = ["minimal", "standard", "comprehensive"];
+
+/** The depth a composed plan's work is created at unless the person named one:
+ *  its own, which the record keeps only where it differs from the scope the
+ *  plan runs on and creation passes as --depth, else that scope's, which intent
+ *  create records when no depth is passed (handleIntentCreateStateBuild in
+ *  aidlc-utility.ts, not shared code: t351 holds the two to the same word). None
+ *  for a scope whose depth is not one of the three words. */
+export function composedPlanDepth(plan: Pick<KeptComposerPlan, "scope" | "depth">): CreationDepth | undefined {
+  const word = plan.depth ?? (loadScopeMapping()[plan.scope]?.depth ?? "").toLowerCase();
+  return CREATION_DEPTHS.find((depth) => depth === word);
+}
 
 /** A kept settings record whose every key is a setting and every value one of
  *  its words, or null: a record edited by hand never reaches a command. */
@@ -4109,10 +4123,11 @@ function shownAndUnseen(
  *  stage changes creation of the approved plan carries, whatever list was
  *  typed for it, and the project type it was validated for when that is not
  *  the type the scan found as the dispatch opened the record: the composer
- *  plans on the scan's type unless the person said otherwise, so only their
- *  word is carried. The depth, settings and Guard Policy the gate showed ride
- *  with it. Null when the record belongs to other work, keeps no plan (one an
- *  older version wrote), or the plan they saw runs on another scope. */
+ *  plans on the scan's type unless it read the request otherwise, so only a
+ *  type it chose over the scan is carried, and creation records it as the
+ *  plan's (projectTypeIsPlans). The depth, settings and Guard Policy the gate
+ *  showed ride with it. Null when the record belongs to other work, keeps no
+ *  plan (one an older version wrote), or the plan they saw runs on another scope. */
 export function approvedComposerPlan(
   projectDir: string,
   requests: readonly string[],
@@ -4134,6 +4149,34 @@ export function approvedComposerPlan(
   };
 }
 export type ApprovedComposerPlan = Omit<KeptComposerPlan, "scope" | "at">;
+
+/** Whether `typed`, the project type a creation for `requests` on `scope` is
+ *  given, is the approved plan's own rather than the person's word: the plan
+ *  they saw carries it over the scan's type (approvedComposerPlan), the
+ *  creation makes that plan's stage changes, and no type was typed with the
+ *  request (requestTypedProjectType). The engine puts the plan's type on the
+ *  creation command itself, and an agent may repeat it on the approval, so the
+ *  flag alone never says it was theirs. */
+export function projectTypeIsPlans(
+  projectDir: string,
+  requests: readonly string[],
+  scope: string,
+  typed: string | undefined,
+  changes: PlanChanges | undefined,
+  seen: (at: string) => boolean,
+): boolean {
+  if (typed === undefined) return false;
+  const plan = approvedComposerPlan(projectDir, requests, scope, seen);
+  if (plan?.projectType === undefined || plan.projectType !== typed.toLowerCase()) return false;
+  if (!sameStageChanges(plan.changes, changes ?? { skip: [], add: [] })) return false;
+  return !requests.some((id) => requestTypedProjectType(projectDir, id));
+}
+
+export function sameStageChanges(a: PlanChanges, b: PlanChanges): boolean {
+  const same = (x: readonly string[], y: readonly string[]): boolean =>
+    new Set(x).size === new Set(y).size && x.every((slug) => y.includes(slug));
+  return same(a.skip, b.skip) && same(a.add, b.add);
+}
 
 /** The WORKFLOW_STARTED fields for a plan being created for `requests` (its
  *  request id and the one it was composed from): the composer's scores when
@@ -4491,17 +4534,30 @@ const COMMANDS: Record<string, Handler> = {
       if (kept !== undefined) {
         const raised = r.guard_policy !== undefined && r.guard_policy !== scopeGuardPolicyDefault(kept) &&
           guardPolicyAtLeast(r.guard_policy, scopeGuardPolicyDefault(kept));
-        keepComposerPlan(resolveProjectDir(), {
+        const plan: KeptComposerPlan = {
           scope: kept,
           changes: r.plan_changes ?? { skip: [], add: [] },
           ...(projectType ? { projectType } : {}),
           ...(r.creation_depth ? { depth: r.creation_depth } : {}),
           ...(r.creation_settings && Object.keys(r.creation_settings).length > 0 ? { settings: r.creation_settings } : {}),
           ...(raised ? { guardPolicy: r.guard_policy } : {}),
-        });
+        };
+        keepComposerPlan(resolveProjectDir(), plan);
+        // Read from the plan creation reads, so the offer names the depth created.
+        const depth = composedPlanDepth(plan);
+        if (depth !== undefined && r.summary) r.summary.depth = depth;
       }
     }
-    process.stdout.write(`${JSON.stringify(r, null, 2)}\n`);
+    // The plan offer's line says the summary's stage and approval counts, and
+    // the work is created with the stages after Initialization. The counts of
+    // the whole grid take Initialization in, so the printed summary leaves them
+    // out and the line has one stage count to say.
+    const printed: Record<string, unknown> = { ...r };
+    if (r.summary) {
+      const { total: _total, execute: _execute, skip: _skip, ...offered } = r.summary;
+      printed.summary = offered;
+    }
+    process.stdout.write(`${JSON.stringify(printed, null, 2)}\n`);
     if (!r.valid) process.exit(1);
   },
   compile: (args) => {
