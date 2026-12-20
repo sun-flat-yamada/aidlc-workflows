@@ -8,6 +8,9 @@
 #       install  bun install --frozen-lockfile
 #       check    bun run check（package の決定性・3 つの tsconfig の型検査・Biome）
 #       smoke    bash tests/run-tests.sh --smoke --no-llm（upstream の PR CI の Linux smoke と同じ層）
+#       touched  環境変数 AIDLC_TOUCHED_TESTS（改行区切りの tests/unit/*.test.ts）のうち、この木にあるものだけを
+#                bash tests/run-tests.sh --unit --no-llm --filter で走らせる（PR が足した・変えた単体テスト。#46）。
+#                一覧が空か、どれもこの木に無ければ PASS（base に無い新しいテストは base では走らない）。
 #     install が落ちたら以降は走らせない（FAIL として出す）。
 #
 # 終了コード: 0=全段 PASS 1=どれかが FAIL 2=使い方の誤り
@@ -31,8 +34,19 @@ run_step() {
 if run_step install bun install --frozen-lockfile; then
   run_step check bun run check || true
   run_step smoke bash tests/run-tests.sh -P "$SMOKE_PARALLEL" --no-llm --smoke --run-timeout "$SMOKE_TIMEOUT" || true
+  names=()
+  while IFS= read -r t; do
+    case "$t" in tests/unit/*.test.ts) [ -f "$t" ] && names+=("$(basename "$t" | sed 's/[][\.*^$()+?{}|]/\\&/g')") ;; esac
+  done <<<"${AIDLC_TOUCHED_TESTS:-}"
+  if [ "${#names[@]}" -eq 0 ]; then
+    echo "変更された単体テストはありません" >"$LOG_DIR/touched.log"; echo "STEP touched PASS"
+  else
+    run_step touched bash tests/run-tests.sh -P "$SMOKE_PARALLEL" --unit --no-llm \
+      --filter "^($(IFS='|'; echo "${names[*]}"))\$" || true
+  fi
 else
   echo "STEP check FAIL"
   echo "STEP smoke FAIL"
+  echo "STEP touched FAIL"
 fi
 exit "$rc"

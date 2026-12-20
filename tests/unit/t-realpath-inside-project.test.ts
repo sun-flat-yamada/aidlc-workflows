@@ -1,7 +1,6 @@
 /**
- * Regression tests for multi-persona review fixes:
- * - realPathInsideProject rejects symlinks escaping the project root (fail-closed)
- * - aidlc-session-end restores AIDLC_SESSION_OVERRIDE after enterHookWorkflow
+ * realPathInsideProject accepts a file inside the project and rejects a symlink
+ * that escapes the project root (fail-closed).
  */
 import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
