@@ -47,3 +47,4 @@ errors:                                           # 画面の文言はここか�
 
 timing:
   requestTimeout: <5s>
+  commandAck: <2s>                               # コマンドの応答を待つ目安。非常停止はこれを過ぎたら文言を出す（要求は取り消さない）
