@@ -136,7 +136,7 @@ if [ -f your-project/.kiro/settings/cli.json ] && [ ! -f your-project/cli.json.b
 fi
 cp -R "$RUNTIME_ROOT/kiro-ide/.kiro/." your-project/.kiro/
 cp -R "$RUNTIME_ROOT/kiro-ide/aidlc/." your-project/aidlc/     # the workspace shell (spaces/default/memory) — a sibling of .kiro/, not inside it
-cd your-project && bun .kiro/tools/aidlc.ts config --from "$RUNTIME_ROOT" --harness kiro
+(cd your-project && bun .kiro/tools/aidlc.ts config --from "$RUNTIME_ROOT" --harness kiro)
 ```
 
 To move a project set up this way to a newer release, do not run the block
@@ -400,6 +400,16 @@ a workflow. It does not change which AI-DLC checkpoints stop for you.
   `/permissions` → **Policies**, where Kiro offers it: **approve for me** works
   as in Kiro IDE, Kiro keeps the choice for this project, and the status line
   shows **approve for me** while it is on.
+- A command Approve for me blocks does not run, and Kiro shows no card for
+  it. For example, when a team rule says to push after every commit, the
+  agent runs `git push` as its own step, and Kiro can block that push to a
+  shared branch. When the blocked command also held other steps, such as an
+  edit or a commit, the `aidlc` agent runs those on their own, then names the
+  blocked command and stops. To let it through, run it yourself in a terminal
+  in the project folder, or switch to Accept file changes or Supervised (in
+  Kiro CLI 2.36 or later, turn approve for me off under `/permissions` →
+  **Policies**) and ask the agent to try again: Kiro then asks you to
+  **Allow** it.
 - In Supervised and Accept file changes (Autopilot), Kiro asks you to **Allow**
   any command that the `aidlc` agent does not already allow, such as your
   project's test command, a `git push` or a recursive delete. Your own commands
@@ -409,8 +419,9 @@ a workflow. It does not change which AI-DLC checkpoints stop for you.
   or a substitution (`>`, `&&`, `$(...)`), so an allowed AI-DLC command cannot
   be stretched into another. Kiro also asks before the two AI-DLC commands
   held back on purpose (see [Native channel](#native-channel-recommended)).
-- In Kiro CLI (its v3 engine), when a side-by-side build's workers or
-  reviewers ask, Kiro gathers their requests in a "tool approval pending" box;
+- In Kiro CLI (its v3 engine), when an agent AI-DLC hands work to asks (a
+  stage's helper, or a side-by-side build's workers and reviewers), Kiro
+  gathers their requests in a "tool approval pending" box;
   (f) **Approve all pending and auto-approve future subagent requests** lets
   them run whatever they ask without asking you, reviewers that start later
   included, though on Kiro CLI 3.1.0 you may see that box again later in the
@@ -1020,7 +1031,7 @@ if kiro_copy="$(mktemp -d)"; then
   rm -rf "$kiro_copy"
 fi
 cp -R "$RUNTIME_ROOT/kiro/aidlc/." your-project/aidlc/    # the workspace shell (spaces/default/memory) — a sibling of .kiro/, not inside it
-cd your-project && bun .kiro/tools/aidlc.ts config --from "$RUNTIME_ROOT" --harness kiro-v2
+(cd your-project && bun .kiro/tools/aidlc.ts config --from "$RUNTIME_ROOT" --harness kiro-v2)
 ```
 
 To move a project set up this way to a newer release, do not run the block
@@ -1236,9 +1247,10 @@ top-level dot entry, and anything outside the project, still ask. Your
 project's own test and build commands (`bun test`, `npm test`, `pytest`, and so
 on), a `git push` and a recursive delete still ask, so you see each one before
 it runs. In a side-by-side build the workers and reviewers run the test command
-you approved through AI-DLC's own `swarm check`, which does not ask. When a
-side-by-side build's workers or reviewers ask, Kiro gathers their requests in a
-"tool approval pending" box; choosing (f) **Approve all pending and
+you approved through AI-DLC's own `swarm check`, which does not ask. When an
+agent AI-DLC hands work to asks (a stage's helper, or a side-by-side build's
+workers and reviewers), Kiro gathers their requests in a "tool approval
+pending" box; choosing (f) **Approve all pending and
 auto-approve future subagent requests** there lets them run whatever they ask
 without asking you, reviewers that start later included, though on Kiro CLI
 3.1.0 you may see that box again later in the same chat, for example after you

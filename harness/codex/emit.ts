@@ -425,8 +425,11 @@ export default function emit(ctx: EmitContext): void {
   // runner-gen resolves its graph + scopes relative to its own location. (core/
   // carries no compiled JSON, so requiring it from coreRoot would fail.)
   const IMPLICIT_GUARD = "policy:\n  allow_implicit_invocation: false\n";
+  const prevHarnessDir = process.env.AIDLC_HARNESS_DIR;
+  const prevHarnessName = process.env.AIDLC_HARNESS_NAME;
   process.env.AIDLC_HARNESS_DIR = harnessDir;
   process.env.AIDLC_HARNESS_NAME = "codex";
+  try {
   const gen = require(join(CODEX_ROOT, "tools", "aidlc-runner-gen.ts")) as {
     runnableStages: () => Array<{ slug: string }>;
     renderStageRunner: (node: { slug: string }) => string;
@@ -544,5 +547,11 @@ export default function emit(ctx: EmitContext): void {
   for (const { path, content } of emissions) {
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, content(), "utf-8");
+  }
+  } finally {
+    if (prevHarnessDir === undefined) delete process.env.AIDLC_HARNESS_DIR;
+    else process.env.AIDLC_HARNESS_DIR = prevHarnessDir;
+    if (prevHarnessName === undefined) delete process.env.AIDLC_HARNESS_NAME;
+    else process.env.AIDLC_HARNESS_NAME = prevHarnessName;
   }
 }
