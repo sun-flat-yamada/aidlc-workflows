@@ -114,7 +114,7 @@ import {
   repairedReleaseLine,
   resolvePinnedDispatch,
 } from "./aidlc-lifecycle.ts";
-import { carryOnStep, newerWorkInstall } from "./aidlc-state-upgrade.ts";
+import { carryOnStep, KIRO_SWITCH_DIR, newerSetUpOf, newerWorkInstall, switchesInPlace } from "./aidlc-state-upgrade.ts";
 import {
   acquireCopyRuntime,
   copyRuntimeUrl,
@@ -2944,9 +2944,13 @@ function configInvocationFor(projectDir = process.cwd()): string {
   const harnessDir = ran === null
     ? configTargetHarnessDir ?? runtimeHarnessDir()
     : basename(dirname(dirname(ran)));
-  // A tool spelled from the project folder, or by its full path, with its tree's launch options.
-  const relativeIn = (root: string) =>
-    `${existsSync(join(root, harnessDir, "tools", BUN_LAUNCH_CONFIG)) ? copyLaunchPrefix(harnessDir) : "bun"} ${harnessDir}/tools/aidlc.ts`;
+  // A tool spelled from the project folder, or by its full path, with its tree's launch options
+  // in the spelling of the harness that tree is.
+  const relativeIn = (root: string) => {
+    const harnessName = discoverProjectHarnesses(root).find((tree) => tree.harnessDir === harnessDir)?.distribution;
+    const launch = existsSync(join(root, harnessDir, "tools", BUN_LAUNCH_CONFIG)) ? copyLaunchPrefix(harnessDir, harnessName) : "bun";
+    return `${launch} ${harnessDir}/tools/aidlc.ts`;
+  };
   const full = (tool: string) => `${bunLaunchAt(dirname(tool))} ${quoteCommandArgument(tool)}`;
   const toolIn = (root: string) => join(root, harnessDir, "tools", "aidlc.ts");
   if (ran === null || sameFile(ran, toolIn(projectDir))) {
@@ -4432,7 +4436,7 @@ function prepareChoiceSection(
     );
     if (canonical(targetCurrentSettings) === canonical(nextSettings)) {
       // A check the person asked to turn off that is already off there: they
-      // hear that, with the one wider place, instead of a note about the file.
+      // hear that instead of a note about the file.
       // One they asked back on that another file keeps off: that file.
       const already = [
         ...alreadyOffLines(projectDir, target, valuesAfter(argv, "--bypass")),
@@ -4568,25 +4572,9 @@ function siblingDescriptor(sibling: ProjectHarness): Pick<ProjectionDescriptor, 
   }
 }
 
-// Kiro CLI's agent-v1 row and the KAS row project into the same .kiro
-// directory and own disjoint host files there, so either replaces the other in
-// place through its ownership baseline. OpenCode and Copilot also share .aidlc,
-// but they write host files outside it (.opencode/, .github/,
-// .vscode/settings.json) and Copilot's AGENTS.md block is exclusive, so they
-// are not switched.
-const IN_PLACE_SWITCHABLE: ReadonlySet<string> = new Set(["kiro", "kiro-ide"]);
-// The one directory both rows project into.
-const KIRO_SWITCH_DIR = ".kiro";
-
 // The one check that a baseline records the harness installed beside it.
 function baselineNamesHarness(baseline: Baseline, harness: { distribution: string; harnessDir: string }): boolean {
   return baseline.distribution === harness.distribution && baseline.harnessDir === harness.harnessDir;
-}
-
-function switchesInPlace(installed: string, requested: string): boolean {
-  return installed !== requested &&
-    IN_PLACE_SWITCHABLE.has(installed) &&
-    IN_PLACE_SWITCHABLE.has(requested);
 }
 
 // A repository-supplied name as a person reads it: whole and JSON-quoted (JSON
@@ -7235,9 +7223,12 @@ function prepareRefreshSource(
     previousProvider,
   );
   // Kiro IDE's steering file carries the project's own memory text, not the
-  // release's reference form.
+  // release's reference form, and AI-DLC's own rules from the release staged here.
   if (descriptor.distribution === "kiro-ide" && regularFile(join(root, KIRO_IDE_STEERING))) {
-    writeFileSync(join(root, KIRO_IDE_STEERING), kiroIdeSteering(projectDir, activeSpace(projectDir)).text);
+    writeFileSync(
+      join(root, KIRO_IDE_STEERING),
+      kiroIdeSteering(projectDir, activeSpace(projectDir), join(root, descriptor.harnessDir)).text,
+    );
   }
   for (const directory of descriptor.managedDirectories) {
     const stagedDirectory = join(root, directory);
@@ -12911,7 +12902,7 @@ function treesLeftBehindLines(
   const writtenTools = dirname(writtenTool);
   const tool = source.copyChannel
     ? ranFromProject(projectDir)
-      ? `${existsSync(join(writtenTools, BUN_LAUNCH_CONFIG)) ? copyLaunchPrefix(written.harnessDir) : "bun"} ${written.harnessDir}/tools/aidlc.ts`
+      ? `${existsSync(join(writtenTools, BUN_LAUNCH_CONFIG)) ? copyLaunchPrefix(written.harnessDir, written.distribution) : "bun"} ${written.harnessDir}/tools/aidlc.ts`
       : `${bunLaunchAt(writtenTools)} ${quoteCommandArgument(writtenTool)}`
     : configInvocationFor(projectDir);
   const command = (args: string): string => `\`${tool} config ${args}${projectTarget(projectDir)}\``;
@@ -13380,29 +13371,6 @@ async function gatherConfigOutput(
   const code = typeof process.exitCode === "number" ? process.exitCode : EXIT.ok;
   process.exitCode = exitCode;
   return { stdout: stdout.join(""), output: output.join(""), code };
-}
-
-// The release a newer AI-DLC set up the tree a run refreshes with (the named
-// harness's, the one a named harness switches in place, or the only one), on a
-// native or package manager's install with no pin and no source named. A copied
-// project runs its tree's own tool, whose refresh fetches that release.
-function newerSetUpOf(
-  projectDir: string,
-  requested: string | undefined,
-  from: string | undefined,
-): { tree: ProjectHarness; version: string } | undefined {
-  if (aidlcInvocation() !== "aidlc" || from || pathPresent(join(projectDir, ".aidlc-version"))) return undefined;
-  const trees = discoverProjectHarnesses(projectDir);
-  const tree = requested
-    ? trees.find((candidate) => candidate.distribution === requested) ??
-      trees.find((candidate) => candidate.harnessDir === KIRO_SWITCH_DIR && switchesInPlace(candidate.distribution, requested))
-    : trees.length === 1
-    ? trees[0]
-    : undefined;
-  const version = tree?.frameworkVersion;
-  return tree && version !== undefined && VERSION_ID.test(version) && compareVersions(AIDLC_VERSION, version) < 0
-    ? { tree, version }
-    : undefined;
 }
 
 // This computer's AI-DLC is older than the one that set up the project's tree,

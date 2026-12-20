@@ -53,6 +53,8 @@ if (!process.stdin.isTTY) {
 
 let intent: string | undefined;
 let space: string | undefined;
+let restoreWorkflow: (() => void) | null = null;
+try {
 // One identity per session: a binding that names a record decides where the end
 // goes, and a binding to no record means an older stamp is not read either.
 const binding = sessionId ? readSessionBinding(projectDir, sessionId) : null;
@@ -63,7 +65,7 @@ if (binding?.intent) {
   // No record takes the end of a session bound to none; only a flat workspace's
   // root workflow can. Pinning the session makes every path helper below read
   // this binding rather than the shared cursor, however that cursor moves.
-  enterHookWorkflow(projectDir, sessionId);
+  restoreWorkflow = enterHookWorkflow(projectDir, sessionId).restore;
   space = binding.space;
 } else if (sessionId) {
   const stampedUuid = readSessionIntentUuid(projectDir, sessionId);
@@ -126,6 +128,9 @@ try {
   return 0;
 }
 return 0;
+} finally {
+  restoreWorkflow?.();
+}
 }
 
 if (import.meta.main) {

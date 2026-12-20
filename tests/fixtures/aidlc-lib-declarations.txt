@@ -4,8 +4,6 @@ ACTIVE_DIRECTIVE_MAX_BYTES
 ACTIVE_DIRECTIVE_MESSAGE_MAX_BYTES
 ACTIVE_DIRECTIVE_RELEASE_HELD
 ACTIVE_DIRECTIVE_TRANSACTIONS
-AGENT_HOST_PREFIXES
-AGENT_HOST_TERMINALS
 AIDLC_AGENT_KEYS
 AIDLC_ROOT_SETTINGS_FILES
 AIDLC_SENSOR_CACHE_GLOBS
@@ -208,8 +206,6 @@ HostTurnTemplate
 HumanTurnState
 INSTRUCTION_KINDS
 INTENT_SELECTOR_REGEX
-INTENT_VERBS
-IntentLifecycleVerb
 IntentRepoVerb
 KEPT_OUTPUTS_FIELD
 KIRO_CLI_HOST_TEMPLATES
@@ -553,8 +549,6 @@ addedStagesPassedOver
 advanceContinuationCursor
 afterSummaryFloor
 agentFileText
-agentHostMark
-agentTerminalHost
 agentsDir
 aidlcAgentClaim
 aidlcOwnedSourceKey
@@ -585,7 +579,6 @@ asksForHelp
 assertChangeControlLedgerWritable
 assertRecordPathNoFollow
 assumptionExclusionStart
-atATerminal
 attemptEventAfterFrontier
 attemptEventIsCrossShardTied
 auditBlockFieldNamesOnce
@@ -686,7 +679,6 @@ coerceScalar
 collectHookOutput
 collectStalePlanApprovalReceipts
 commandArgSpans
-commandAtPersonsTerminal
 commandTurnHint
 commitPlanApprovalBatch
 committedTextSha256
@@ -745,7 +737,6 @@ defaultScope
 defaultScopeResolution
 deriveHarnessDir
 developerHandoffPaths
-dictatedReviewNotice
 discardSubagentInflight
 discoverSiblingRepos
 dispatchStep
@@ -756,7 +747,6 @@ dropLegacyPoisonNamingFreshAuthority
 dropSessionSelectionNotice
 earlierBoundarySources
 earlierBoundaryWorkspaceSources
-editedReviewNotice
 effectivePlanAction
 effectiveSupportAgents
 effectiveSupportAgentsForProject
@@ -966,7 +956,6 @@ isGitRepoDir
 isGuardRemedyOp
 isHarnessDirName
 isHarnessShellManifest
-isIntentLifecycleVerb
 isIntentRepoVerb
 isKillSwitchSource
 isKiroConductorAgentFile
@@ -1132,7 +1121,6 @@ nextStageClaimSha256
 nextStageInvocation
 nextTokenKind
 noReviewerFinishedSinceReview
-noReviewerNotice
 normalizeGenerationPath
 normalizeGitObjectId
 normalizeGuardRecoveryText
@@ -1415,7 +1403,6 @@ repliesAfter
 repoBaselineAdditionField
 repoChangeWords
 repoCwdOrThrow
-repoDir
 repoIsWorkspace
 repoScopeAsked
 repoScopePassedOver
@@ -1798,7 +1785,6 @@ validateLiveUnitScope
 validateReviewAppendix
 validateUnitSourceManifestBytes
 verificationCommandDetails
-verificationCommandRecovery
 visibleAtxHeading
 visibleH2Title
 visibleHeading

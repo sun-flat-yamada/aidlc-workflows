@@ -1,6 +1,7 @@
 // Where a workspace's repos sit, for the checks that only reach inside the
-// project and for the offer to write repos.json. repoDir in aidlc-lib.ts is the
-// one resolver; this module builds on it.
+// project and for the offer to write repos.json. repoDir, in
+// aidlc-workspace-manifest.ts and exported by aidlc-lib.ts, is the one
+// resolver; this module builds on it.
 
 import { createHash } from "node:crypto";
 import { mkdirSync, lstatSync, readFileSync, realpathSync, existsSync } from "node:fs";
@@ -79,6 +80,41 @@ export function insideProject(projectDir: string, target: string): boolean {
     return roots.some((root) => within(real, root));
   } catch {
     return true;
+  }
+}
+
+// Fail-closed counterpart to insideProject for read/allow checks (such as
+// traceability targets): resolves symlinks even when the lexical path looks
+// inside the project, and returns false on any resolution error.
+export function realPathInsideProject(projectDir: string, target: string): boolean {
+  const within = (candidate: string, root: string): boolean => {
+    const rel = relative(root, candidate);
+    return rel === "" || (!isAbsolute(rel) && rel !== ".." && !rel.startsWith(`..${sep}`));
+  };
+  try {
+    const roots: string[] = [];
+    for (const root of [projectDir, ...mappedRepoDirs(projectDir)]) {
+      const lexical = resolvePath(root);
+      try {
+        roots.push(expandedRealPath(lexical));
+      } catch {
+        // A mapped repo not cloned yet cannot hold a readable real path.
+      }
+    }
+    if (roots.length === 0) return false;
+    const targetAbs = resolvePath(target);
+    const suffix: string[] = [];
+    let cursor = targetAbs;
+    while (lstatSync(cursor, { throwIfNoEntry: false }) === undefined) {
+      const parent = dirname(cursor);
+      if (parent === cursor) return false;
+      suffix.unshift(basename(cursor));
+      cursor = parent;
+    }
+    const real = join(expandedRealPath(cursor), ...suffix);
+    return roots.some((root) => within(real, root));
+  } catch {
+    return false;
   }
 }
 
