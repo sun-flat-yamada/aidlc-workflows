@@ -5,7 +5,7 @@ name: Quality Gate
 #  1. PR の作成先が fork に固定されていること（--repo の無い gh pr を禁止）
 #  2. dev/fork-sync-test.sh・dev/change-dev-test.sh（運用スクリプトのフィクスチャ検査）
 #  3. plan-check（PR のみ。計画先行）
-#  4. dev/upstream-checks.sh（upstream 自身の install / check / smoke）。失敗した段があれば base でも走らせ、
+#  4. dev/upstream-checks.sh（upstream 自身の install / check / smoke と、この変更が足した・変えた単体テスト）。失敗した段があれば base でも走らせ、
 #     **base では通る段が head で落ちたときだけ**赤にする（upstream 由来の既存の失敗で fork の作業を止めない）
 on:
   pull_request:
@@ -62,6 +62,19 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: '1.4.4'
+
+      - name: List the unit tests this change adds or modifies
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -uo pipefail
+          # 段 touched（dev/upstream-checks.sh）が走らせる。base が無い（初回の push など）ときは空（#46）
+          list=""
+          if [ -n "${BASE_SHA:-}" ] && git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            list=$(git diff --name-only --diff-filter=AM "$BASE_SHA" HEAD -- 'tests/unit/*.test.ts' || true)
+          fi
+          { echo "AIDLC_TOUCHED_TESTS<<__AIDLC_TOUCHED__"; printf '%s\n' "$list"; echo "__AIDLC_TOUCHED__"; } >> "$GITHUB_ENV"
+          echo "変更された単体テスト: $(echo $list)"
 
       - name: Upstream checks (head)
         id: head
