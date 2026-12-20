@@ -132,7 +132,7 @@ export const NODE_BY_ANGULAR: Record<number, { node: string; typescript: string 
   19: { node: "^18.19.1 || ^20.11.1 || ^22.0.0", typescript: ">=5.5.0 <5.9.0" },
   20: { node: "^20.19.0 || ^22.12.0 || ^24.0.0", typescript: ">=5.8.0 <6.0.0" },
   21: { node: "^20.19.0 || ^22.12.0 || ^24.0.0", typescript: ">=5.9.0 <6.0.0" },
-  22: { node: "^22.22.3 || ^24.15.0 || >=26.0.0", typescript: ">=5.9.0 <6.1.0" },
+  22: { node: "^22.22.3 || ^24.15.0 || >=26.0.0", typescript: ">=6.0.0 <6.1.0" },
 };
 
 // Angular APIs the house rules name, with the first version where a project
@@ -143,12 +143,12 @@ export const FEATURES: { id: string; since: Version; use: string; before: string
   { id: "standalone", since: [15, 0, 0], use: "standalone components", before: "components declared in an `NgModule`" },
   { id: "loadComponent", since: [15, 0, 0], use: "routes with `loadComponent`", before: "lazy routes with `loadChildren` to an `NgModule`" },
   { id: "provideHttpClient", since: [15, 0, 0], use: "`provideHttpClient()` / `provideHttpClientTesting()`", before: "`HttpClientModule` / `HttpClientTestingModule`" },
-  { id: "takeUntilDestroyed", since: [16, 0, 0], use: "`takeUntilDestroyed()` / `DestroyRef`", before: "manual `Subject` + `takeUntil(this.destroy$)` in `ngOnDestroy`" },
-  { id: "rxjsInterop", since: [16, 0, 0], use: "`toSignal()` / `toObservable()` (`@angular/core/rxjs-interop`)", before: "manual subscriptions or the `async` pipe" },
   { id: "signals", since: [17, 0, 0], use: "`signal` / `computed` for state", before: "component fields, RxJS `BehaviorSubject` and the `async` pipe" },
   { id: "controlFlow", since: [17, 0, 0], use: "built-in control flow (`@if`, `@for` with `track`)", before: "`*ngIf` / `*ngFor` with `trackBy`" },
   { id: "signalIO", since: [19, 0, 0], use: "`input()` / `output()` functions (stable from 19.0; developer preview in 17.3–18)", before: "`@Input()` / `@Output()` decorators" },
   { id: "standaloneDefault", since: [19, 0, 0], use: "omit `standalone: true` (default since Angular 19)", before: "explicit `standalone: true` on standalone components" },
+  { id: "takeUntilDestroyed", since: [19, 0, 0], use: "`takeUntilDestroyed()` / `DestroyRef` (stable from 19.0; developer preview in 16–18)", before: "manual `Subject` + `takeUntil(this.destroy$)` in `ngOnDestroy`" },
+  { id: "rxjsInterop", since: [20, 0, 0], use: "`toSignal()` / `toObservable()` (`@angular/core/rxjs-interop`; stable from 20.0, developer preview in 16–19)", before: "manual subscriptions or the `async` pipe" },
 ];
 
 // LTS codenames nvm accepts in .nvmrc ("lts/fermium").

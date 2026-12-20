@@ -480,7 +480,9 @@ describe("angular-env adapts to the project's Angular and Node.js versions", () 
     expect(env.tests.e2e).toBe("Playwright");
     expect(env.features.find((f) => f.id === "signals")?.available).toBe(true);
     expect(env.features.find((f) => f.id === "controlFlow")?.available).toBe(true);
-    expect(env.features.find((f) => f.id === "takeUntilDestroyed")?.available).toBe(true);
+    // Developer preview in 16-18: the rules do not ask for takeUntilDestroyed() before 19.0.
+    expect(env.features.find((f) => f.id === "takeUntilDestroyed")?.available).toBe(false);
+    expect(env.features.find((f) => f.id === "rxjsInterop")?.available).toBe(false);
     expect(env.features.find((f) => f.id === "signalIO")?.available).toBe(false);
     expect(env.features.find((f) => f.id === "standaloneDefault")?.available).toBe(false);
     expect(env.warnings).toEqual([]);
@@ -2257,7 +2259,7 @@ timing:
         join(tmp, "package.json"),
         JSON.stringify({
           dependencies: { "@angular/core": "^22.0.0" },
-          devDependencies: { typescript: "~5.9.3", vitest: "^3.0.0" },
+          devDependencies: { typescript: "~6.0.2", vitest: "^3.0.0" },
         }),
       );
       mkdirSync(join(tmp, "acceptance"), { recursive: true });
@@ -2272,6 +2274,31 @@ timing:
       expect(env.tests.e2e).toBe("Playwright");
       expect(env.features.every((f) => f.available)).toBe(true);
       expect(env.warnings).toEqual([]);
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  test("angular-env: Angular 22 needs TypeScript 6.0; takeUntilDestroyed is used from 19 and toSignal from 20, when each became stable", () => {
+    const tmp = mkdtempSync(join(tmpdir(), "aidlc-env-versions-"));
+    const at = (core: string, typescript: string) => {
+      writeFileSync(join(tmp, "angular.json"), JSON.stringify({ projects: {} }));
+      writeFileSync(join(tmp, "package.json"), JSON.stringify({ dependencies: { "@angular/core": core }, devDependencies: { typescript } }));
+      return inspect(tmp, { nodeOnPath: () => "v24.15.0" });
+    };
+    const feature = (env: ReturnType<typeof inspect>, id: string) => env.features.find((f) => f.id === id)?.available;
+    try {
+      const old = at("^22.0.0", "~5.9.3");
+      expect(old.typescript.required).toBe(">=6.0.0 <6.1.0");
+      expect(old.typescript.fits).toBe(false);
+      expect(old.warnings.some((w) => w.includes("TypeScript 5.9.3"))).toBe(true);
+      expect(at("^22.0.0", "~6.0.2").typescript.fits).toBe(true);
+
+      const v19 = at("^19.2.0", "~5.8.0");
+      expect(feature(v19, "takeUntilDestroyed")).toBe(true);
+      expect(feature(v19, "rxjsInterop")).toBe(false);
+      const v20 = at("^20.0.0", "~5.8.0");
+      expect(feature(v20, "rxjsInterop")).toBe(true);
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }
