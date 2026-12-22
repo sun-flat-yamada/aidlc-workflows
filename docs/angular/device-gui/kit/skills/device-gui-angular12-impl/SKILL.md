@@ -35,7 +35,7 @@ description: Use in AI-DLC code-generation (plan and implementation) for a devic
 - **装置状態のストア**: 画面の `providers` で提供する `DeviceStatusStore`。`timer(0, 周期)` + `exhaustMap` + `timeout` で読み、最後に読めた時刻から `stale$` を出す。画面を離れたら止める。既存のポーリングの仕組みがあればそれを使う。
 - **画面のモデル**: UI Bindings の `enabledWhen` / `visibleWhen` を `vm$` の真偽値に**そのまま**写す（`canStart` など）。テンプレートに式を散らさない。
 - **コマンド**: 確認 → `exhaustMap` で 1 本の流れ（送信中は次を受け付けない）→ `timeout` → 成功で状態を読み直す → 失敗はエラー表の種類に分けて文言。**自動で再送しない。**
-- **非常停止**: 上の流れを通さず、ガードも確認も付けず即座に送る。`disabled` を付けない。要求に `timeout`・`takeUntil` を付けない（購読が外れると `HttpClient` が送信中の要求を中止する）。応答が遅いときの文言は別の `timer`（`timing.commandAck`）で出す。
+- **非常停止**: 上の流れを通さず、ガードも確認も付けず即座に送る。`disabled` を付けない。要求に `timeout`・`takeUntil` を付けない（購読が外れると `HttpClient` が送信中の要求を中止する）。応答が遅いときの文言は別の `timer`（`timing.commandAck`）で出す。送信と結果の知らせは `providedIn: 'root'` のサービスに置き、アプリの外枠に「閉じる」まで残る知らせを出す（画面だけに出すと、送った直後に画面を移ったとき失敗が誰にも見えない）。
 - **エラーの種類**: 既存のエラーの型（`ApiError` など）のステータスと `code` から、装置モデルのエラー表の種類に変える関数を 1 つ作る。
 - **文言**: Messages の表から一字一句。定数 1 か所。
 - **テンプレート**: デザイン HTML の構造・クラス・文言を写し、UI Bindings の全 `ui-id` を `data-ui-id` で付ける。CSS はデザインから写し、トークン（CSS 変数）を保つ。

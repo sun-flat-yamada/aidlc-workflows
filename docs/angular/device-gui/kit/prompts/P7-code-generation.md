@@ -14,7 +14,7 @@ code-generation の計画では、skill device-gui-angular12-impl に従って�
 
 ```text
 承認した計画どおりに実装してください。ファイルの塊ごとに、アプリ用 Node で ng build・lint・ng test --watch=false --code-coverage を緑まで回してください。
-UI Bindings の全 ui-id を data-ui-id でテンプレートに付けてください。非常停止には disabled も確認も付けないでください。
+UI Bindings の全 ui-id を data-ui-id でテンプレートに付けてください。非常停止には disabled も確認も付けないでください。非常停止の失敗・遅延の文言は、アプリ共通の知らせに出し、画面を移っても残してください。
 単体テストは、P6 で作ったテストの観点 binding-tests.md の component・both の観点を 1 観点 1 つの it() にし、題名を観点の ID（BT-…）から始めてください。
 書いたら次を実行し、エラー（安全の観点がケースにもスペックにも無い・境界違反）を 0 にしてください。
 aidlc angular-binding-tests docs/device-gui/bindings/*.ui-bindings.yaml --model docs/device-gui/device/device-model.yaml --cases <record>/construction/build-and-test/angular-acceptance-cases.json --specs src --specs <acceptance/>

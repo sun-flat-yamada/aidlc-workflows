@@ -46,5 +46,5 @@ screens:
           press:
             call: <emergencyStop>
             success: { show: message.<estopSent> }
-            errors:
+            errors:                               # 画面を移っても見えるよう、アプリ共通の知らせにも出す（04 の「非常停止の送信と知らせ」）
               default: { show: message.<estopFailed> }
