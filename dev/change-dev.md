@@ -100,4 +100,4 @@
 | `change-dev:finish`（セッションが REST で承認・マージ） | `auto-merge.yml`（Actions がマージ） | どのホストから PR を作っても同じに動く。セッションに GitHub CLI が無くてもよい |
 | 兄弟 worktree で作業 | 作業ブランチ（クラウドはセッションのブランチ） | 単独作業が中心。並行作業時は `git worktree` を使ってよい |
 | ブランチ名 `<type>/<issue>-<slug>` の強制と改名 | 強制しない | クラウドセッションは割り当てブランチ以外へ push できず、改名に毎回の許可が要る |
-| 品質ゲート = npm の 5 検査 | `dev/upstream-checks.sh`（upstream の `bun run check` ＋ smoke ＋ この変更が足した・変えた単体テスト）＋ `dev/*-test.sh` ＋ plan-check | upstream の CI は `main` 向けにしか走らず、重い（全 OS・live モデル）ので、PR CI の Linux 部分に絞る |
+| 品質ゲート = npm の 5 検査 | `dev/upstream-checks.sh`（upstream の `bun run check` ＋ smoke ＋ この変更が足した・変えた単体テストと、変えたプラグインのテスト）＋ `dev/*-test.sh` ＋ plan-check | upstream の CI は `main` 向けにしか走らず、重い（全 OS・live モデル）ので、PR CI の Linux 部分に絞る |
