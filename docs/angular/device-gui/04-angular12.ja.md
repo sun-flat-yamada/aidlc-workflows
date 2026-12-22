@@ -158,17 +158,64 @@ onStartPressed(): void {
 onEmergencyStopPressed(): void {
   // 非常停止は確認なし・ガードなし・送信中でも即座に送る（SAF-003）。
   // 要求は GUI から取り消さない: timeout・takeUntil は購読を外し、HttpClient は送信中の要求を中止してしまう。
-  // 応答が遅いときの「装置の非常停止ボタンを押してください」は、要求とは別のタイマーで出し、応答が来たら取り消す。
-  const slow = timer(ESTOP_WARN_AFTER_MS).subscribe(() => this.message$.next(MESSAGES.estopFailed));
-  this.api.emergencyStop().subscribe({
-    next: () => { slow.unsubscribe(); this.message$.next(MESSAGES.estopSent); },
-    error: () => { slow.unsubscribe(); this.message$.next(MESSAGES.estopFailed); },
-  });
+  // 送信と結果の知らせはアプリ共通のサービスが持つ。この画面を離れても、要求も知らせも消えない。
+  this.estop.send();
 }
 ```
 
+`ngOnInit` には、この画面にいる間の表示（UI Bindings の `show: message.estopSent`・`message.estopFailed`）を足します。
+
+```ts
+this.estop.notice$.pipe(filter((n) => n !== null), takeUntil(this.destroy$))
+  .subscribe((n) => this.message$.next(n!.text));
+```
+
+### 非常停止の送信と知らせ（アプリ共通）<a id="emergency-stop-notice"></a>
+
+結果の文言を画面のコンポーネントだけに出すと、送った直後に別の画面へ移ったとき、失敗しても誰にも見えません。
+サービスを `providedIn: 'root'` で 1 つだけ置き、アプリの外枠（`AppComponent`。`router-outlet` の外）に出します。
+
+```ts
+// emergency-stop.service.ts（Angular 12 / RxJS 6・7 共通の書き方）
+export interface EstopNotice { kind: 'sent' | 'failed'; text: string; }
+
+@Injectable({ providedIn: 'root' })   // 画面の providers に置かない（画面と一緒に破棄される）
+export class EmergencyStopService {
+  private readonly notice$$ = new BehaviorSubject<EstopNotice | null>(null);
+  readonly notice$ = this.notice$$.asObservable();
+
+  constructor(private readonly api: DeviceApiService) {}
+
+  /** 押すたびに送る。送信中でも待たせない */
+  send(): void {
+    const failed: EstopNotice = { kind: 'failed', text: MESSAGES.estopFailed };
+    // 応答が遅いときの「装置の非常停止ボタンを押してください」は、要求とは別のタイマーで出し、応答が来たら取り消す
+    const slow = timer(ESTOP_WARN_AFTER_MS).subscribe(() => this.notice$$.next(failed));
+    this.api.emergencyStop().subscribe({
+      next: () => { slow.unsubscribe(); this.notice$$.next({ kind: 'sent', text: MESSAGES.estopSent }); },
+      error: () => { slow.unsubscribe(); this.notice$$.next(failed); },
+    });
+  }
+
+  /** 操作者が「閉じる」を押したときだけ呼ぶ */
+  dismiss(): void { this.notice$$.next(null); }
+}
+```
+
+```html
+<!-- app.component.html -->
+<div *ngIf="estop.notice$ | async as n" [attr.role]="n.kind === 'failed' ? 'alert' : 'status'" class="estop-notice">
+  {{ n.text }} <button type="button" (click)="estop.dismiss()">閉じる</button>
+</div>
+<router-outlet></router-outlet>
+```
+
+- **知らせは時間でも画面の遷移でも消さない**。消すのは操作者の「閉じる」と、次の応答の結果だけ。
+- 既存のアプリに共通の通知（トーストなど）があれば流用する。ただし**自動で消えるもの・画面ごとに破棄されるものは使わない**。
+- **ページの再読み込みやタブを閉じる操作では、要求も知らせも失われる**（ブラウザの動作で、GUI からは防げない）。GUI の非常停止は機械の非常停止の代わりではない。
+
 - **非常停止の要求は中止しない**: `timeout`・`takeUntil`・`switchMap` などで購読を外すと、`HttpClient` は送信中の要求を中止する。
-  画面を離れても、応答が遅くても、送った要求はそのまま最後まで待つ（`ESTOP_WARN_AFTER_MS` は装置モデルの `timing.commandAck` から取る）。
+  画面を離れても、応答が遅くても、送った要求はそのまま最後まで待ち、結果はアプリ共通の知らせに出す（`ESTOP_WARN_AFTER_MS` は装置モデルの `timing.commandAck` から取る）。
 - **コマンドを自動で再送しない**（装置が受け付けたかどうか分からない状態で再送すると二重に動く）。失敗は文言で知らせ、人がもう一度押す。
 - 文言は装置モデルのエラー表と UI Bindings の Messages から一字一句写す（`MESSAGES` 定数 1 か所）。
 - テンプレートでは `[disabled]="!vm.canStart"`、`data-ui-id="start-button"`、`*ngIf="vm$ | async as vm"`。非常停止のボタンだけは `disabled` を付けない。
