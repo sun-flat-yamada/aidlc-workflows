@@ -3,9 +3,9 @@ name: Quality Gate
 # fork/custom 向けの品質ゲート（dev/change-dev.md）。成功すると auto-merge.yml が PR を Rebase Merge する。
 # upstream の CI（ci.yml など）は main 向けにしか走らないので、fork/custom ではこのゲートが代わりを務める。
 #  1. PR の作成先が fork に固定されていること（--repo の無い gh pr を禁止）
-#  2. dev/fork-sync-test.sh・dev/change-dev-test.sh（運用スクリプトのフィクスチャ検査）
+#  2. dev/fork-sync-test.sh・dev/change-dev-test.sh・dev/upstream-checks-test.sh（運用スクリプトのフィクスチャ検査）
 #  3. plan-check（PR のみ。計画先行）
-#  4. dev/upstream-checks.sh（upstream 自身の install / check / smoke と、この変更が足した・変えた単体テスト）。失敗した段があれば base でも走らせ、
+#  4. dev/upstream-checks.sh（upstream 自身の install / check / smoke と、この変更が足した・変えた単体テスト・変えたプラグインのテスト）。失敗した段があれば base でも走らせ、
 #     **base では通る段が head で落ちたときだけ**赤にする（upstream 由来の既存の失敗で fork の作業を止めない）
 on:
   pull_request:
@@ -52,6 +52,7 @@ jobs:
         run: |
           ./dev/fork-sync-test.sh
           ./dev/change-dev-test.sh
+          ./dev/upstream-checks-test.sh
 
       - name: Plan-first check
         if: github.event_name == 'pull_request'
@@ -63,18 +64,19 @@ jobs:
         with:
           bun-version: '1.4.4'
 
-      - name: List the unit tests this change adds or modifies
+      - name: List the tests this change touches (unit tests and plugins)
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           set -uo pipefail
-          # 段 touched（dev/upstream-checks.sh）が走らせる。base が無い（初回の push など）ときは空（#46）
+          # 段 touched（dev/upstream-checks.sh）が走らせる。base が無い（初回の push など）ときは空（#46・#53）
           list=""
           if [ -n "${BASE_SHA:-}" ] && git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
-            list=$(git diff --name-only --diff-filter=AM "$BASE_SHA" HEAD -- 'tests/unit/*.test.ts' || true)
+            # 一覧を作れなければ赤にする（空の一覧で「触っていない」と読ませない）
+            list=$(./dev/upstream-checks.sh --list-touched "$BASE_SHA" HEAD) || { echo "::error::触ったテストの一覧を作れません"; exit 1; }
           fi
           { echo "AIDLC_TOUCHED_TESTS<<__AIDLC_TOUCHED__"; printf '%s\n' "$list"; echo "__AIDLC_TOUCHED__"; } >> "$GITHUB_ENV"
-          echo "変更された単体テスト: $(echo $list)"
+          echo "走らせるテスト: $(echo $list)"
 
       - name: Upstream checks (head)
         id: head
