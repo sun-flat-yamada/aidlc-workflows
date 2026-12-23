@@ -614,7 +614,7 @@ import {
   isolatedRunWithoutWork,
   type TerminalCommand,
 } from "./aidlc-lib.ts";
-import { bringBackHandedPersonLines, canonicalPathKey, carriesAgentHostSign, chatTookStep, hostNamesThisChat, leadHereByWord, leadsThroughMainCheckout, planMadeElsewhere, replyTurnsAfter, REVERSE_ENGINEERING_REDO_LEAD, showReplyLinesWithThisCall, shownSkipReason } from "./aidlc-record-core.ts";
+import { atATerminal, bringBackHandedPersonLines, canonicalPathKey, carriesAgentHostSign, chatTookStep, hostNamesThisChat, leadHereByWord, leadsThroughMainCheckout, planMadeElsewhere, replyTurnsAfter, REVERSE_ENGINEERING_REDO_LEAD, showReplyLinesWithThisCall, shownSkipReason } from "./aidlc-record-core.ts";
 import { maskUserinfo } from "./aidlc-workspace-sync.ts";
 import { unrecordedFinishSince } from "./aidlc-subagent-inflight.ts";
 import { readRequestFileResult, REQUEST_FILE_USAGE, reviewRecoverySpentMessage, reviewVerdictStep } from "./aidlc-log.ts";
@@ -980,6 +980,7 @@ import {
 import { renderEngineInvocation, sameGuardOperation } from "./aidlc-guard-operation.ts";
 import { claimedCheckoutMovesElsewhere, claimedCheckoutReopens, completedUnits, UNIT_PROGRESS_NOTE } from "./aidlc-unit-landing.ts";
 import { isHookPreDispatch, JUMP_LINE_TO_CALLER_ENV, withAuditLock, withWorkPinned } from "./aidlc-locks.ts";
+import { keepSourceNotes } from "./aidlc-source-file-record.ts";
 import {
   askedQuestionFields,
   engineAskQuestionId,
@@ -1067,6 +1068,7 @@ import {
   guardPreflight as stateGuardPreflight,
   leftOutNotice,
   parkWorkflow,
+  runStateCommand,
   practicesRulesToAdd,
   unitGateRhythmCanBe,
   unitsWithoutInputsNotice,
@@ -10373,7 +10375,7 @@ function composeDispatchDirective(
     : "the composer's mode is FINAL for the grid it returned: it routed matched-vs-custom solely on the final proposal validator's nearest_stock distance, a matched proposal already carries the revalidated stock grid verbatim, and neither presentation nor your own comparison of grids ever changes the verdict - never re-derive it, and no proposal writes a scope file; if the human edits a matched stock grid, re-dispatch the composer, which must convert it to CUSTOM and revalidate before re-presenting";
   parts.push(
     `The composer runs \`${aidlcDispatcherInvocation("workspace detect")} --json\` (read-only scan + scope-registry paths), estimates the five entropy components (intent ambiguity, structural uncertainty, verification entropy, risk, unresolved assumptions) per its persona, and returns a structured proposal: ${proposalShape}.`,
-    `Render the proposal to the human as a SHORT offer before the approve/edit/reject gate (first read composer.md, beside the aidlc skill's SKILL.md, and follow it): (1) a two-or-three-sentence recommendation in your own words - what kind of change this looks like, how much process you suggest, and the steps in plain terms - followed by one line with the plan and the validator's numbers in plain words (${modeContract}): ${planLine}${inFlight ? "" : ', then, when the summary carries skipped_inputs (each a stage this plan skips, with the stages it keeps that use what it makes, if any), one plain line saying so, once, for all of them together, naming every one of those stages, for example "This plan skips Units Generation, which Contract Design, Functional Design and Code Generation use, and Deployment Execution"'}, then its own row "Guard Policy: <guardPolicy> - <guardPolicyRationale>"${inFlight ? " marked read-only: a recompose lands only stage skips and adds, so name the route instead (when they ask to raise or lower it, run " + aidlcDispatcherInvocation("config set guard-policy <value>") + " yourself, before any scope change they also asked for; a scope change the person asked for carries the new scope's own default, and any other scope change keeps the running policy and says so in one line)" : " so the human can flip that value before approving"}${inFlight ? "" : ` (on approval, creation carries the value from the scope the plan runs on: a matched plan's stock default, or the default of a custom plan's baseScope, which the composer's validator picked at or below that value; pass \`--guard-policy <value>\` for \`strict\` or \`relaxed\`, never for \`off\`, so creation records the scope's own default or raises a lower one; if the human flips a matched plan's value below its stock default at this gate, that is an edit: re-dispatch the composer, which converts it to a custom plan on a base that carries the value, so no setter runs afterwards; a flip above the default keeps the plan matched and rides that flag)`}${inFlight ? "" : `, then its own row "Scope settings: sensors <sensors>, learnings <learnings>, summary confirmation <summary_confirmation>, plan approval <plan_approval>, collaborators <collaborators>, reviews <review_cap> - <scopeSettingsRationale>" so the human can flip any of them before approving (whatever the human asks for there is done: values that differ from the stock scope the plan runs on apply to this piece of work only, through its creationSettings, which you turn into creation flags after --scope <scopeName> (a custom plan: --scope <baseScope>): build each flag yourself from its fixed name (sensors to --sensors, learnings to --learnings, summary_confirmation to --summary-confirmation, plan_approval to --plan-approval, collaborators to --collaborators, review to --review) and a value that is exactly one of its allowed words (on or off; adversarial, advisory, or none), and if any key or value is anything else apply nothing and re-dispatch the composer; never paste composer text into a command; a change keeps the route unless it lowers a matched plan's Guard Policy, which the composer turns into a custom plan, and a plan_approval in creationSettings becomes --plan-approval like the others (a custom plan raises it on a base that builds without asking), but only the person turns plan approval off: when they asked in their own words to skip it, their words are recorded and applied at creation, so pass no --plan-approval flag at all; a matched or custom proposal without scopeSettings has not passed the composer's routed validation, so re-dispatch the composer rather than render a row it never checked; when the composer reports a kill switch forcing an on value off on this machine, mark that value in the row as forced off here)`}; (2) one line saying they can ask to see why each stage is in or out and the scores behind the sizing. ${inFlight ? "Keep" : "Apart from the skipped_inputs line, keep"} the composer's stage-decision table (with any fold advisories) and its ARS score table off screen until the person asks; then show them as returned, the score table under a "Scoring detail (advisory)" heading with its method line and arsRationale, never recomputed, collapsed into prose, or trimmed. Do NOT write any file and do NOT advance any stage before an explicit approval.`,
+    `Render the proposal to the human as a SHORT offer before the approve/edit/reject gate (first read composer.md, beside the aidlc skill's SKILL.md, and follow it): (1) a two-or-three-sentence recommendation in your own words - what kind of change this looks like, how much process you suggest, and the steps in plain terms - followed by one line with the plan and the validator's numbers in plain words (${modeContract}): ${planLine}${inFlight ? "" : ', then, when the summary carries skipped_note, that line, once'}, then its own row "Guard Policy: <guardPolicy> - <guardPolicyRationale>"${inFlight ? " marked read-only: a recompose lands only stage skips and adds, so name the route instead (when they ask to raise or lower it, run " + aidlcDispatcherInvocation("config set guard-policy <value>") + " yourself, before any scope change they also asked for; a scope change the person asked for carries the new scope's own default, and any other scope change keeps the running policy and says so in one line)" : " so the human can flip that value before approving"}${inFlight ? "" : ` (on approval, creation carries the value from the scope the plan runs on: a matched plan's stock default, or the default of a custom plan's baseScope, which the composer's validator picked at or below that value; pass \`--guard-policy <value>\` for \`strict\` or \`relaxed\`, never for \`off\`, so creation records the scope's own default or raises a lower one; if the human flips a matched plan's value below its stock default at this gate, that is an edit: re-dispatch the composer, which converts it to a custom plan on a base that carries the value, so no setter runs afterwards; a flip above the default keeps the plan matched and rides that flag)`}${inFlight ? "" : `, then its own row "Scope settings: sensors <sensors>, learnings <learnings>, summary confirmation <summary_confirmation>, plan approval <plan_approval>, collaborators <collaborators>, reviews <review_cap> - <scopeSettingsRationale>" so the human can flip any of them before approving (whatever the human asks for there is done: values that differ from the stock scope the plan runs on apply to this piece of work only, through its creationSettings, which you turn into creation flags after --scope <scopeName> (a custom plan: --scope <baseScope>): build each flag yourself from its fixed name (sensors to --sensors, learnings to --learnings, summary_confirmation to --summary-confirmation, plan_approval to --plan-approval, collaborators to --collaborators, review to --review) and a value that is exactly one of its allowed words (on or off; adversarial, advisory, or none), and if any key or value is anything else apply nothing and re-dispatch the composer; never paste composer text into a command; a change keeps the route unless it lowers a matched plan's Guard Policy, which the composer turns into a custom plan, and a plan_approval in creationSettings becomes --plan-approval like the others (a custom plan raises it on a base that builds without asking), but only the person turns plan approval off: when they asked in their own words to skip it, their words are recorded and applied at creation, so pass no --plan-approval flag at all; a matched or custom proposal without scopeSettings has not passed the composer's routed validation, so re-dispatch the composer rather than render a row it never checked; when the composer reports a kill switch forcing an on value off on this machine, mark that value in the row as forced off here)`}; (2) one line saying they can ask to see why each stage is in or out and the scores behind the sizing. ${inFlight ? "Keep" : "Apart from the skipped_note line, keep"} the composer's stage-decision table (with any fold advisories) and its ARS score table off screen until the person asks; then show them as returned, the score table under a "Scoring detail (advisory)" heading with its method line and arsRationale, never recomputed, collapsed into prose, or trimmed. Do NOT write any file and do NOT advance any stage before an explicit approval.`,
   );
   if (!inFlight) {
     parts.push(
@@ -15576,6 +15578,8 @@ function routeNext(agentArgs: string[], projectDir: string | undefined): void {
   const withoutResume = resumeWithWords(flags, taken);
   const args = withoutResume ?? taken;
   terminalNextArgs = isReadOnlyNextArgv(args);
+  // A step keeps the notes on the files its walks read; a read-only form keeps none.
+  if (!terminalNextArgs) keepSourceNotes();
   // Only the park branches still see a resume that carried words.
   const resuming = flags.resume === true || withoutResume !== null;
   handOutSettingsLine(flags, resolveProjectDir(projectDir));
@@ -20648,8 +20652,11 @@ function emitPerUnitRunStage(
 // opened it) owes only its approval, so its checks are not run, or asked about,
 // again. A report that does not go through is shown as it is, and so is one
 // that answered with a step instead of opening the gate (a team's blocking
-// check): nothing is approved over it. True when this call emitted.
+// check): nothing is approved over it. True when this call emitted. Each report
+// it starts carries SETTLE_PARENT_ENV naming this process, so that report alone
+// runs its state changes inside its own process (runGateStateChange).
 const MAX_SETTLED_GATES = 12;
+const SETTLE_PARENT_ENV = "AIDLC_SETTLE_PARENT";
 function settleBookkeepingGate(
   projectDir: string,
   stateContent: string | null,
@@ -20676,7 +20683,7 @@ function settleBookkeepingGate(
         fileURLToPath(import.meta.url),
         IS_COMPILED ? process.execPath : null,
       ),
-      env: engineChildEnv(),
+      env: engineChildEnv({ [SETTLE_PARENT_ENV]: `orchestrate:${process.pid}` }),
       stdout: "pipe",
       stderr: "pipe",
     });
@@ -25797,6 +25804,28 @@ function spawnState(
   };
 }
 
+// A gate's own state change (gate-start, approve), as spawnState runs it, but
+// inside this report's process (runStateCommand), for a report the late gates'
+// settle started and no other: the settle hands its reports SETTLE_PARENT_ENV
+// naming its own process, which only a report whose parent is that process
+// matches (a copy inherited further down names another parent). There the child
+// would have had the same chat and ends as this report: its session variables
+// would be this process's own and this is not a terminal at both ends. Each
+// child loads the engine and reads the record and the source again, which on a
+// big project is most of the late gates' time. The arguments, a person's words
+// among them, reach the command as they would reach a child.
+function runGateStateChange(
+  projectDir: string,
+  subArgs: string[],
+): { exitCode: number; stdout: string; stderr: string } {
+  const env = engineChildEnv({ AIDLC_STATE_TRANSITION_OWNER: `orchestrate:${process.pid}` });
+  const sameChat = ["AIDLC_SESSION_OVERRIDE", "AIDLC_SESSION_OVERRIDE_SOURCE"].every((name) => env[name] === process.env[name]);
+  return (subArgs[0] === "gate-start" || subArgs[0] === "approve") &&
+      process.env[SETTLE_PARENT_ENV] === `orchestrate:${process.ppid}` && sameChat && !atATerminal()
+    ? runStateCommand([...subArgs, "--project-dir", projectDir])
+    : spawnState(projectDir, subArgs);
+}
+
 // The human lines a state transition printed for input changes it accepted
 // under Change Control `relaxed`: every stdout line that is a JSON object with a
 // `change_notices` string array. The state tool writes them as it records the
@@ -27706,6 +27735,8 @@ function linesOfTheLeftStepWait(projectDir: string): void {
 // inside the spawned subcommand(s); the engine itself writes only the lines kept
 // for the person (linesOfTheLeftStepWait).
 function handleReport(args: string[], projectDir: string | undefined): void {
+  // A report is a step: it keeps the notes on the files its walks read.
+  keepSourceNotes();
   const flags = parseReportFlags(args);
 
   // Turn-shape marker: a `report` is unambiguous workflow engagement (it commits
@@ -28599,7 +28630,7 @@ function handleReport(args: string[], projectDir: string | undefined): void {
       emit(preflight);
       return;
     }
-    const res = spawnState(pd, subArgs);
+    const res = runGateStateChange(pd, subArgs);
     if (res.exitCode !== 0) {
       const detail = (res.stderr || res.stdout).trim();
       const guardAsk = guardRecoveryAskFromToolOutput(detail);
@@ -28885,7 +28916,8 @@ function handleReport(args: string[], projectDir: string | undefined): void {
     // Reviewer precondition (§12a / RFC Track 1) is NOT enforced here. Like the
     // artifact, human-presence, and revision guards, it lives in
     // aidlc-state.ts handleApprove — the ONE seam every approve passes through
-    // (report shells out to `state.ts approve`, but agents also call it directly
+    // (report runs `state.ts approve`, as a child or inside the report's process
+    // through runGateStateChange, but agents also call it directly
     // on recovery, so a report-only guard is bypassable, issue #366). See
     // verifyReviewerPrecondition in aidlc-state.ts.
     sequence.push(approveArgs(slug, fixesOf(slug)));
@@ -28950,7 +28982,7 @@ function handleReport(args: string[], projectDir: string | undefined): void {
     changeNotices.push(...set.lines);
   }
   for (const subArgs of sequence) {
-    const res = spawnState(pd, subArgs);
+    const res = runGateStateChange(pd, subArgs);
     if (res.exitCode !== 0) {
       // aidlc-state.ts rejected the transition (error() exits non-zero). Surface
       // its words so the rejection is a clear signal, not a silent miss.
